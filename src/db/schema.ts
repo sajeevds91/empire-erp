@@ -173,6 +173,8 @@ export const customers = pgTable("customers", {
   /** Secret part of the customer's ordering link; reset it to revoke the link. */
   portalToken: text("portal_token").unique(),
   phone: text("phone"),
+  /** The salesperson who looks after this customer. */
+  ownerId: integer("owner_id").references(() => users.id),
   createdAt: createdAt(),
 });
 
@@ -214,6 +216,12 @@ export const orders = pgTable("orders", {
   /** The customer's own purchase order number, and the call-off contract it belongs to. */
   customerPo: text("customer_po"),
   customerPoId: integer("customer_po_id").references(() => customerPos.id),
+  /** The salesperson answerable for this order; defaults from the customer. */
+  ownerId: integer("owner_id").references(() => users.id),
+  /** When the customer needs the goods; staff orders must have one. */
+  requiredDelivery: date("required_delivery", { mode: "string" }),
+  /** Last time anyone did anything on the order, for the unattended list. */
+  lastActionAt: timestamp("last_action_at", { withTimezone: true }).defaultNow(),
   createdAt: createdAt(),
 });
 
@@ -271,6 +279,8 @@ export const orderLines = pgTable("order_lines", {
   units: integer("units").notNull(),
   kg: kg("kg").notNull(),
   pricePerKg: money("price_per_kg").notNull(),
+  /** The machine this line must be made on. */
+  machineId: integer("machine_id").references(() => machines.id),
   /** Snapshot of the pre-costing when the line was saved. */
   costing: jsonb("costing").$type<Record<string, unknown>>(),
 });

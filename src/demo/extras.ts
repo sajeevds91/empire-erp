@@ -1,11 +1,12 @@
 import { and, asc, eq, inArray, isNull, like, lt } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { blends, customerPos, customers, invoices, orderEvents, orderLines, orders, packSizes, settings, shipmentOrders, shipments } from "@/db/schema";
+import { blends, customerPos, customers, invoices, machines, orderEvents, orderLines, orders, packSizes, settings, shipmentOrders, shipments, users } from "@/db/schema";
 import { addDays, todayIso } from "@/domain/dates";
 import { round2 } from "@/domain/money";
 import { kenyaCompanyId } from "@/services/company";
 import { createInvoice, recordPayment } from "@/services/finance";
 import { nextNumber } from "@/services/settings";
+import { createUser } from "@/services/users";
 
 const BY = "demo data";
 
@@ -29,6 +30,7 @@ export async function seedExtras(db: Db, today = todayIso()) {
   await once(db, "loaded-backfill", () => backfillLoaded(db));
   await once(db, "container-history", () => containerHistory(db, today));
   await once(db, "history-settle", () => settleHistory(db, today));
+  await once(db, "sales-team", () => salesTeam(db, today));
 }
 
 /** Shipments loaded before the loaded date existed: a day before they sailed. */
@@ -181,4 +183,58 @@ async function settleHistory(db: Db, today: string) {
     const paidOn = addDays(inv.dueOn, Math.floor(noise(inv.id * 1.7) * 4));
     await recordPayment(db, { invoiceId: inv.id, amount: round2(inv.amount - inv.paid), method: "bank", ref: `SWIFT-DEMO-S${inv.id}`, paidOn: paidOn < today ? paidOn : today, by: BY });
   }
+}
+
+/**
+ * Three made-up salespeople. Their passwords are random and never shown: a
+ * director resets one from Settings to hand it over.
+ */
+async function salesTeam(db: Db, today: string) {
+  const team: { id: number; name: string }[] = [];
+  for (const [name, email] of [
+    ["Aisha Hassan", "aisha.hassan@empire.local"],
+    ["Brian Kiptoo", "brian.kiptoo@empire.local"],
+    ["Zawadi Mutiso", "zawadi.mutiso@empire.local"],
+  ]) {
+    const existing = await db.query.users.findFirst({ where: eq(users.email, email) });
+    team.push(existing ?? (await createUser(db, { email, name, role: "sales" })).user);
+  }
+  // Customers shared out by code, so each person has a book of accounts.
+  const custs = await db.select().from(customers).orderBy(asc(customers.code));
+  for (const [i, c] of custs.entries()) {
+    if (c.ownerId) continue;
+    const owner = c.code === "DEMO-PK" ? team[0] : team[i % team.length];
+    await db.update(customers).set({ ownerId: owner.id }).where(eq(customers.id, c.id));
+    await db.update(orders).set({ ownerId: owner.id }).where(and(eq(orders.customerId, c.id), isNull(orders.ownerId)));
+  }
+  // Delivery dates: four weeks after the ship-by date, or after the enquiry.
+  const all = await db.select().from(orders);
+  for (const o of all) {
+    if (o.requiredDelivery || o.source !== "erp") continue;
+    const from = o.shipBy ?? addDays(o.createdAt.toISOString().slice(0, 10), 35);
+    await db.update(orders).set({ requiredDelivery: addDays(from, 28) }).where(eq(orders.id, o.id));
+  }
+  // Machines on lines: bulk on the blenders, tea bags on tea bag machine 1; one enquiry line left to set.
+  const ms = await db.select().from(machines);
+  const byCode = new Map(ms.map((m) => [m.code, m.id]));
+  const lines = await db
+    .select({ line: orderLines, productType: blends.productType, status: orders.status })
+    .from(orderLines)
+    .innerJoin(blends, eq(orderLines.blendId, blends.id))
+    .innerJoin(orders, eq(orderLines.orderId, orders.id))
+    .where(isNull(orderLines.machineId))
+    .orderBy(asc(orderLines.id));
+  let leftOne = false;
+  for (const [i, l] of lines.entries()) {
+    if (!leftOne && l.status === "enquiry") {
+      leftOne = true;
+      continue;
+    }
+    const code = l.productType === "teabag" ? "TBM-1" : i % 3 === 0 ? "BLD-2" : "BLD-1";
+    const id = byCode.get(code);
+    if (id) await db.update(orderLines).set({ machineId: id }).where(eq(orderLines.id, l.line.id));
+  }
+  // Two open orders nobody has touched for eight days.
+  const quiet = (await db.select().from(orders).where(inArray(orders.status, ["confirmed", "pi_issued"])).orderBy(asc(orders.id))).slice(0, 2);
+  for (const o of quiet) await db.update(orders).set({ lastActionAt: new Date(`${addDays(today, -8)}T10:00:00Z`) }).where(eq(orders.id, o.id));
 }

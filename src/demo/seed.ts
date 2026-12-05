@@ -206,6 +206,7 @@ export async function seedDemo(db: Db, today = todayIso()) {
       incoterm: opts.incoterm ?? "FOB",
       destination: opts.destination,
       shipBy: opts.shipBy !== undefined ? T(opts.shipBy) : undefined,
+      requiredDelivery: T((opts.shipBy ?? 21) + 28),
       coordinator: "Logistics desk",
       by: BY,
     });

@@ -6,6 +6,9 @@ import { Flash } from "@/app/_ui/flash";
 import { money, num, ORDER_TONE, PageHead, Panel, Pill, shortDate, Table } from "@/app/_ui/ui";
 import { todayIso } from "@/domain/dates";
 import { listCustomers } from "@/services/customers";
+import { BOTTLENECK_LABELS } from "@/domain/bottlenecks";
+import { orderControl } from "@/services/sales";
+import { listUsers } from "@/services/users";
 import { listOrders, ORDER_FLOW, STATUS_LABELS, type OrderStatus } from "@/services/orders";
 import { newOrderAction } from "@/app/actions/erp";
 
@@ -21,6 +24,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const today = todayIso();
   const stage = sp.status && (ORDER_FLOW as readonly string[]).includes(sp.status) ? sp.status : undefined;
   const shown = stage ? rows.filter((r) => r.order.status === stage) : rows;
+  const [control, people] = await Promise.all([orderControl(db, today, shown.map((r) => r.order.id)), listUsers(db)]);
+  const holdUps = new Map(control.map((c) => [c.ref.id, c.bottlenecks]));
+  const nameOf = new Map(people.map((p) => [p.id, p.name]));
   return (
     <>
       <PageHead
@@ -54,8 +60,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             <th>Ship by</th>
             <th className="n">Kg</th>
             <th className="n">Value</th>
-            <th>Coordinator</th>
-            <th>Latest</th>
+            <th>Owner</th>
+            <th>Holding it up</th>
           </tr>
         </thead>
         <tbody>
@@ -77,8 +83,17 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 </td>
                 <td className="n">{num(r.kg)}</td>
                 <td className="n">{money(r.value, r.order.currency)}</td>
-                <td className="small">{r.order.coordinator}</td>
-                <td className="small muted">{r.lastEvent}</td>
+                <td className="small">{r.order.ownerId ? nameOf.get(r.order.ownerId) : <span className="muted">Unassigned</span>}</td>
+                <td>
+                  <div className="pills">
+                    {(holdUps.get(r.order.id) ?? []).map((b) => (
+                      <Pill key={b.code} tone={b.severity}>
+                        {BOTTLENECK_LABELS[b.code]}
+                      </Pill>
+                    ))}
+                  </div>
+                  {!(holdUps.get(r.order.id) ?? []).length && <span className="small muted">{r.lastEvent}</span>}
+                </td>
               </tr>
             );
           })}
@@ -114,6 +129,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             <label>
               Ship by
               <input type="date" name="shipBy" />
+            </label>
+            <label>
+              Required delivery
+              <input type="date" name="requiredDelivery" required />
             </label>
             <label>
               Coordinator

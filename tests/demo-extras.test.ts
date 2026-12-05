@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { and, count, eq, isNull, like, lt } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, like, lt } from "drizzle-orm";
 import { memoryDb, type Db } from "@/db/client";
 import { customerPos, invoices, shipments } from "@/db/schema";
 import { seedDemo } from "@/demo/seed";
@@ -47,5 +47,24 @@ describe("demo extras", () => {
       .where(and(like(invoices.etimsRef, "KRA-ETIMS-DEMO-H%"), eq(invoices.status, "open"), lt(invoices.dueOn, addDays(TODAY, -3))));
     expect(late.length).toBeGreaterThan(0);
     expect(late.length).toBeLessThanOrEqual(4);
+  });
+});
+
+import { salesDashboard } from "@/services/sales";
+import { orders, orderLines, users } from "@/db/schema";
+
+describe("demo sales team", () => {
+  it("adds three salespeople who own customers and orders, with dates and machines set", async () => {
+    const team = await db.select().from(users).where(eq(users.role, "sales"));
+    expect(team.map((u) => u.name).sort()).toEqual(expect.arrayContaining(["Aisha Hassan", "Brian Kiptoo", "Zawadi Mutiso"]));
+    const rows = await salesDashboard(db, TODAY);
+    const named = rows.filter((r) => r.owner && ["Aisha Hassan", "Brian Kiptoo", "Zawadi Mutiso"].includes(r.owner.name));
+    expect(named).toHaveLength(3);
+    expect(named.every((r) => r.thisMonth.orders + r.lastMonth.orders > 0)).toBe(true);
+    expect(rows.flatMap((r) => r.unattended).length).toBeGreaterThanOrEqual(2);
+    const open = await db.select().from(orders).where(inArray(orders.status, ["enquiry", "confirmed", "pi_issued", "allocated", "in_production", "packed"]));
+    expect(open.filter((o) => o.source === "erp").every((o) => o.requiredDelivery)).toBe(true);
+    const lines = await db.select().from(orderLines).where(inArray(orderLines.orderId, open.map((o) => o.id)));
+    expect(lines.filter((l) => l.machineId).length).toBeGreaterThan(lines.length / 2);
   });
 });

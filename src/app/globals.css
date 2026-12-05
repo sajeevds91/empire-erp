@@ -334,3 +334,30 @@ input, select, textarea { max-width: 100%; }
 .cfill-facts dt { color: var(--ink-3); font-size: 12.5px; }
 .cfill-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .mt { margin-top: 16px; }
+
+/* ---------- order control and the sales team ---------- */
+.pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.control-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 20px; align-items: start; }
+.holdups { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
+form.inline.tight { gap: 4px; flex-wrap: nowrap; align-items: center; }
+form.inline.tight > * { margin: 0; }
+@media (max-width: 900px) { .control-grid { grid-template-columns: 1fr; } }
+.people { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.people > .panel { margin: 0; }
+.pair-key { display: flex; gap: 16px; margin: 0 0 10px; color: var(--ink-2); }
+.pair-key i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.pairs { display: grid; gap: 10px; margin: 4px 0 14px; }
+.pair { display: grid; grid-template-columns: 58px 1fr 86px 46px; gap: 10px; align-items: center; }
+.pair-label { font-size: 13px; color: var(--ink-3); }
+.pair-bars { width: 100%; height: 22px; display: block; }
+.pair-vals { display: grid; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; line-height: 1.25; }
+.pair-delta { text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pair-delta.up { color: var(--leaf); }
+.pair-delta.down { color: var(--bad); }
+.person-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border-top: 1px solid var(--rule, #E2E7E4); padding-top: 12px; }
+.person-counts .v { font-family: var(--display); font-size: 22px; font-weight: 650; color: var(--leaf-ink); font-variant-numeric: tabular-nums; }
+.person-counts .v.warn-ink { color: var(--warn); }
+.person-counts .l { font-size: 12px; color: var(--ink-3); }
+.due-list { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--rule, #E2E7E4); display: grid; gap: 4px; }
+.due-list li { display: flex; gap: 8px; align-items: baseline; }
+.due-list .when { margin-left: auto; }

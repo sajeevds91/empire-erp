@@ -20,8 +20,16 @@ import {
   releaseAction,
   removeLineAction,
   scheduleFollowUpAction,
+  setDeliveryAction,
+  setLineMachineAction,
+  setOwnerAction,
   statusAction,
 } from "@/app/actions/erp";
+import { BOTTLENECK_LABELS } from "@/domain/bottlenecks";
+import { WORK_CENTRE_FOR } from "@/services/orders";
+import { listMachines } from "@/services/production";
+import { orderControl } from "@/services/sales";
+import { listUsers } from "@/services/users";
 import { planProductionAction } from "@/app/actions/v2";
 import { ContainerFill } from "@/app/_ui/container-fill";
 import { orderFill } from "@/services/containers";
@@ -58,6 +66,10 @@ export default async function OrderPage({
     can(u.role, "viewFinance") ? db.select().from(invoices).where(eq(invoices.orderId, o.id)) : Promise.resolve([]),
   ]);
   const orderFus = fus.filter((f) => f.f.orderId === o.id);
+  const [[control], machineList, people] = await Promise.all([orderControl(db, today, [o.id]), listMachines(db), listUsers(db)]);
+  const canEdit = can(u.role, "editOrders") && !["shipped", "closed", "cancelled"].includes(status);
+  const machineName = new Map(machineList.map((m) => [m.id, m.name]));
+  const owner = people.find((p) => p.id === o.ownerId);
   const fill = d.lines.length ? await orderFill(db, o.id) : null;
   const showCost = can(u.role, "issuePi") || u.role === "director";
   const back = `/orders/${o.id}`;
@@ -76,6 +88,61 @@ export default async function OrderPage({
       />
       <Flash sp={sp} />
       {status !== "cancelled" && <Steps steps={FLOW.map((k) => ({ key: k, label: STATUS_LABELS[k] }))} current={status} />}
+
+      <Panel title="Order control" className="mt">
+        <div className="control-grid">
+          <div>
+            <div className="small muted">Holding it up</div>
+            {control?.bottlenecks.length ? (
+              <ul className="holdups">
+                {control.bottlenecks.map((b) => (
+                  <li key={b.code}>
+                    <Pill tone={b.severity}>{BOTTLENECK_LABELS[b.code]}</Pill> <span className="small">{b.text}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="small" style={{ margin: "4px 0 0" }}>
+                {["shipped", "closed", "cancelled"].includes(status) ? "Nothing: the order is finished." : "Nothing. It's moving."}
+              </p>
+            )}
+          </div>
+          <div>
+            <div className="small muted">Required delivery</div>
+            {canEdit ? (
+              <form action={setDeliveryAction} className="inline">
+                <input type="hidden" name="orderId" value={o.id} />
+                <input type="date" name="requiredDelivery" defaultValue={o.requiredDelivery ?? ""} required aria-label="Required delivery" />
+                <button className="small secondary">Save date</button>
+              </form>
+            ) : (
+              <div>{o.requiredDelivery ? shortDate(o.requiredDelivery, true) : "Not set"}</div>
+            )}
+            {control && <div className="small muted">Last action {control.ref.idleDays === 0 ? "today" : `${control.ref.idleDays} day${control.ref.idleDays === 1 ? "" : "s"} ago`}</div>}
+          </div>
+          <div>
+            <div className="small muted">Owner</div>
+            {canEdit ? (
+              <form action={setOwnerAction} className="inline">
+                <input type="hidden" name="orderId" value={o.id} />
+                <select name="ownerId" defaultValue={o.ownerId ?? ""} aria-label="Owner">
+                  <option value="">Unassigned</option>
+                  {people
+                    .filter((p) => p.active && ["sales", "director"].includes(p.role))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+                <button className="small secondary">Save owner</button>
+              </form>
+            ) : (
+              <div>{owner?.name ?? "Unassigned"}</div>
+            )}
+          </div>
+        </div>
+      </Panel>
 
       {o.requestedItems && o.requestedItems.length > 0 && (
         <Panel title="What the customer asked for">
@@ -102,6 +169,7 @@ export default async function OrderPage({
             <th className="n">Kg</th>
             <th className="n">Price a kg</th>
             <th className="n">Value, {o.currency}</th>
+            <th>Machine</th>
             {showCost && (
               <>
                 <th className="n">Cost a kg</th>
@@ -122,6 +190,29 @@ export default async function OrderPage({
                 <td className="n">{num(line.kg)}</td>
                 <td className="n">{fmt(line.pricePerKg, 3)}</td>
                 <td className="n">{num(line.kg * line.pricePerKg)}</td>
+                <td>
+                  {canEdit ? (
+                    <form action={setLineMachineAction} className="inline tight">
+                      <input type="hidden" name="orderId" value={o.id} />
+                      <input type="hidden" name="lineId" value={line.id} />
+                      <select name="machineId" defaultValue={line.machineId ?? ""} aria-label={`Machine for ${blend.code}`}>
+                        <option value="">Not set</option>
+                        {machineList
+                          .filter((m) => m.active && m.workCentre === WORK_CENTRE_FOR[blend.productType])
+                          .map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                            </option>
+                          ))}
+                      </select>
+                      <button className="small link">Save</button>
+                    </form>
+                  ) : line.machineId ? (
+                    machineName.get(line.machineId)
+                  ) : (
+                    <span className="bad small">Not set</span>
+                  )}
+                </td>
                 {showCost && (
                   <>
                     <td className="n">{fmt(c?.totalCostPerKg, 3)}</td>
@@ -147,6 +238,7 @@ export default async function OrderPage({
             <td className="n">{num(d.totalKg)}</td>
             <td></td>
             <td className="n">{num(d.totalValue)}</td>
+            <td></td>
             {showCost && <td colSpan={2}></td>}
             {editableLines && <td></td>}
           </tr>
@@ -193,6 +285,19 @@ export default async function OrderPage({
             <label>
               Price a kg
               <input name="price" style={{ width: 90 }} required />
+            </label>
+            <label>
+              Machine
+              <select name="machineId" defaultValue="">
+                <option value="">Set later</option>
+                {machineList
+                  .filter((m) => m.active)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+              </select>
             </label>
             <button>Add line</button>
           </form>
@@ -423,7 +528,7 @@ export default async function OrderPage({
             {d.events.map((e) => (
               <li key={e.id}>
                 <span className="small">
-                  {e.message}
+                  {e.kind === "change" && <Pill tone="info">Changed</Pill>} {e.message}
                   <div className="muted">{e.by}</div>
                 </span>
                 <span className="when">{e.createdAt.toISOString().slice(0, 16).replace("T", " ")}</span>

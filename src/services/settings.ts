@@ -20,6 +20,8 @@ export const SETTING_DEFAULTS = {
   licences: DEFAULT_LICENCES as LicenceRenewal[],
   /** KES per USD, for showing payroll and KES bills next to USD sales. */
   kesPerUsd: { rate: 129 } as { rate: number },
+  /** Days with no action before an open order shows as unattended. */
+  sales: { unattendedDays: 5 } as { unattendedDays: number },
 };
 
 export type CounterKind = "order" | "pi" | "shop" | "po" | "shipment" | "invoice";

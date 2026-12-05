@@ -20,6 +20,9 @@ import {
   issuePi,
   releaseAllocation,
   removeLine,
+  setDeliveryDate,
+  setLineMachine,
+  setOwner,
   setStatus,
   type OrderStatus,
 } from "@/services/orders";
@@ -182,6 +185,7 @@ export async function newOrderAction(fd: FormData) {
       incoterm: (str(fd, "incoterm") || "FOB") as Incoterm,
       destination: optStr(fd, "destination"),
       shipBy: optStr(fd, "shipBy"),
+      requiredDelivery: optStr(fd, "requiredDelivery"),
       coordinator: optStr(fd, "coordinator"),
       notes: optStr(fd, "notes"),
       by: u.email,
@@ -201,9 +205,28 @@ export async function addLineAction(fd: FormData) {
       units: num(fd, "units"),
       kg: num(fd, "kg"),
       pricePerKg: num(fd, "price") ?? 0,
+      machineId: num(fd, "machineId") ?? null,
       by: u.email,
     });
   }, "Line added.");
+}
+
+export async function setDeliveryAction(fd: FormData) {
+  const u = await requireUser("editOrders");
+  const id = Number(str(fd, "orderId"));
+  await attempt(`/orders/${id}`, async () => setDeliveryDate(await getDb(), id, str(fd, "requiredDelivery"), u.email), "Delivery date saved.");
+}
+
+export async function setLineMachineAction(fd: FormData) {
+  const u = await requireUser("editOrders");
+  const id = Number(str(fd, "orderId"));
+  await attempt(`/orders/${id}`, async () => setLineMachine(await getDb(), Number(str(fd, "lineId")), num(fd, "machineId") ?? null, u.email), "Machine saved.");
+}
+
+export async function setOwnerAction(fd: FormData) {
+  const u = await requireUser("editOrders");
+  const id = Number(str(fd, "orderId"));
+  await attempt(`/orders/${id}`, async () => setOwner(await getDb(), id, num(fd, "ownerId") ?? null, u.email), "Owner saved.");
 }
 
 export async function removeLineAction(fd: FormData) {

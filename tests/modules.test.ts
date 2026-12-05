@@ -36,7 +36,7 @@ const cust = async (code: string) => one(db.select().from(customers).where(eq(cu
 /** An order with one line of 50 kg sacks, allocated, ready for production. */
 async function allocatedOrder(units: number, shipBy = addDays(TODAY, 10), code = "DEMO-UK") {
   const c = await cust(code);
-  const o = await createOrder(db, { companyId, customerId: c.id, incoterm: "FOB", shipBy, by: "t" });
+  const o = await createOrder(db, { companyId, customerId: c.id, incoterm: "FOB", shipBy, requiredDelivery: "2027-03-01", by: "t" });
   await addLine(db, { orderId: o.id, blendId: await blendId("EK-STRONG"), packSizeId: await packId("SACK-50"), units, pricePerKg: 4, by: "t" });
   await issuePi(db, { orderId: o.id, by: "t", canOverride: true, overrideReason: "test override, director ok" });
   await allocateOrder(db, o.id, "t");
