@@ -1,0 +1,92 @@
+/**
+ * Signed session cookie. Uses Web Crypto only, so it works in the proxy and in
+ * server code alike. The token carries the user id, role and the user's
+ * session version; the server re-checks the version against the database on
+ * every page, so a password change or deactivation ends old sessions.
+ */
+export const SESSION_COOKIE = "empire_session";
+export const SESSION_HOURS = 12;
+
+export type Role = "director" | "sales" | "coordinator" | "taster" | "warehouse";
+export const ROLES: Role[] = ["director", "sales", "coordinator", "taster", "warehouse"];
+
+export interface SessionPayload {
+  uid: number;
+  role: Role;
+  name: string;
+  v: number; // session version
+  exp: number; // unix seconds
+}
+
+function secret(): string {
+  const s = process.env.SESSION_SECRET;
+  if (s && s.length >= 32) return s;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("SESSION_SECRET must be set (at least 32 characters) in production.");
+  }
+  return "development-only-secret-change-me-0000000000";
+}
+
+const enc = new TextEncoder();
+const b64url = (buf: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf instanceof Uint8Array ? buf : new Uint8Array(buf))))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+const fromB64url = (s: string) => {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+};
+
+async function key() {
+  return crypto.subtle.importKey("raw", enc.encode(secret()), { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+    "verify",
+  ]);
+}
+
+export async function signSession(p: Omit<SessionPayload, "exp">, hours = SESSION_HOURS): Promise<string> {
+  const payload: SessionPayload = { ...p, exp: Math.floor(Date.now() / 1000) + hours * 3600 };
+  const body = b64url(enc.encode(JSON.stringify(payload)));
+  const sig = await crypto.subtle.sign("HMAC", await key(), enc.encode(body));
+  return `${body}.${b64url(sig)}`;
+}
+
+export async function verifySession(token: string | undefined): Promise<SessionPayload | null> {
+  if (!token) return null;
+  const [body, sig] = token.split(".");
+  if (!body || !sig) return null;
+  try {
+    const ok = await crypto.subtle.verify("HMAC", await key(), fromB64url(sig), enc.encode(body));
+    if (!ok) return null;
+    const p = JSON.parse(new TextDecoder().decode(fromB64url(body))) as SessionPayload;
+    if (typeof p.exp !== "number" || p.exp < Date.now() / 1000) return null;
+    if (!ROLES.includes(p.role)) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+/** What each role may do. Directors may do everything. */
+export const PERMISSIONS = {
+  viewDirectors: ["director"],
+  manageUsers: ["director"],
+  editSettings: ["director"],
+  uploadPnl: ["director"],
+  overridePi: ["director"],
+  importAuction: ["director", "warehouse", "coordinator"],
+  recordQc: ["director", "warehouse", "taster"],
+  editBlends: ["director", "taster", "sales"],
+  approveBlends: ["director", "taster"],
+  editCustomers: ["director", "sales"],
+  editOrders: ["director", "sales", "coordinator"],
+  allocateStock: ["director", "coordinator", "warehouse"],
+  issuePi: ["director", "sales"],
+} as const satisfies Record<string, readonly Role[]>;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+export function can(role: Role | undefined, perm: Permission): boolean {
+  return !!role && (PERMISSIONS[perm] as readonly Role[]).includes(role);
+}
