@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireSignedIn } from "@/lib/auth";
 import { can, type Permission } from "@/lib/session-token";
+import { pathAllowed } from "@/lib/role-paths";
 import { logout } from "@/app/actions/auth";
 import { Shell, type NavGroup } from "@/app/_ui/nav";
 
@@ -51,6 +52,7 @@ const NAV: { title: string; items: Item[] }[] = [
     items: [
       { href: "/shipments", label: "Shipments" },
       { href: "/finance", label: "Finance", perm: "viewFinance" },
+      { href: "/finance/quickbooks", label: "QuickBooks", perm: "viewQuickBooks" },
     ],
   },
   {
@@ -63,11 +65,11 @@ const NAV: { title: string; items: Item[] }[] = [
   },
 ];
 
-const ROLE_LABEL: Record<string, string> = { director: "Director", sales: "Sales", coordinator: "Coordinator", taster: "Taster", warehouse: "Warehouse" };
+const ROLE_LABEL: Record<string, string> = { director: "Director", sales: "Sales", coordinator: "Coordinator", taster: "Taster", warehouse: "Warehouse", accounts: "Accounts" };
 
 export default async function ErpLayout({ children }: { children: React.ReactNode }) {
   const u = await requireSignedIn();
-  const groups: NavGroup[] = NAV.map((g) => ({ title: g.title, items: g.items.filter((i) => !i.perm || can(u.role, i.perm)).map(({ href, label }) => ({ href, label })) })).filter(
+  const groups: NavGroup[] = NAV.map((g) => ({ title: g.title, items: g.items.filter((i) => (!i.perm || can(u.role, i.perm)) && pathAllowed(u.role, i.href)).map(({ href, label }) => ({ href, label })) })).filter(
     (g) => g.items.length,
   );
   return (

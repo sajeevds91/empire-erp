@@ -7,8 +7,8 @@
 export const SESSION_COOKIE = "empire_session";
 export const SESSION_HOURS = 12;
 
-export type Role = "director" | "sales" | "coordinator" | "taster" | "warehouse";
-export const ROLES: Role[] = ["director", "sales", "coordinator", "taster", "warehouse"];
+export type Role = "director" | "sales" | "coordinator" | "taster" | "warehouse" | "accounts";
+export const ROLES: Role[] = ["director", "sales", "coordinator", "taster", "warehouse", "accounts"];
 
 export interface SessionPayload {
   uid: number;
@@ -30,6 +30,11 @@ export interface PortalPayload {
   v: number;
   exp: number;
   aud: "portal";
+}
+
+/** The server's signing secret; also the root for the key that seals stored tokens. */
+export function sessionSecret(): string {
+  return secret();
 }
 
 function secret(): string {
@@ -120,7 +125,10 @@ export const PERMISSIONS = {
   editProduction: ["director", "coordinator", "warehouse"],
   editProcurement: ["director", "coordinator", "warehouse"],
   editShipping: ["director", "coordinator"],
-  viewFinance: ["director"],
+  viewFinance: ["director", "accounts"],
+  viewQuickBooks: ["director", "accounts"],
+  syncQuickBooks: ["director", "accounts"],
+  manageQuickBooks: ["director"],
   editFinance: ["director"],
   viewPeople: ["director", "coordinator"],
   editPeople: ["director"],

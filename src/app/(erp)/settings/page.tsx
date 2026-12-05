@@ -10,6 +10,11 @@ import { addUserAction, resetUserAction, saveCostSettingsAction, savePackAction,
 import { saveTablesAction } from "@/app/actions/v2";
 import { addScreeningAction, removeScreeningAction } from "@/app/actions/portal";
 import { listScreening, SCREENING_KINDS } from "@/services/applications";
+import { customers, qboCustomerMap, qboRecords } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { qboConfigured, qboEnvironment } from "@/integrations/quickbooks/oauth";
+import { qboConnectionRow } from "@/integrations/quickbooks/sync";
+import { mapQboCustomerAction, syncQboAction, useQboSampleAction } from "@/app/actions/quickbooks";
 
 export const metadata = { title: "Settings" };
 
@@ -19,6 +24,7 @@ const TABS = [
   { key: "packs", label: "Pack sizes", href: "/settings?tab=packs" },
   { key: "tables", label: "Levy, payroll and licences", href: "/settings?tab=tables" },
   { key: "screening", label: "Screening list", href: "/settings?tab=screening" },
+  { key: "quickbooks", label: "QuickBooks", href: "/settings?tab=quickbooks" },
 ];
 
 const SCREEN_LABEL: Record<string, string> = {
@@ -400,6 +406,115 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </Panel>
         </>
       )}
+
+      {tab === "quickbooks" && <QuickBooksTab />}
+    </>
+  );
+}
+
+async function QuickBooksTab() {
+  const db = await getDb();
+  const conn = await qboConnectionRow(db);
+  const [qboCustomers, maps, erp] = await Promise.all([
+    db.select().from(qboRecords).where(eq(qboRecords.entity, "customer")).orderBy(qboRecords.name),
+    db.select().from(qboCustomerMap),
+    db.select({ id: customers.id, code: customers.code, name: customers.name }).from(customers).orderBy(customers.name),
+  ]);
+  const keys = qboConfigured();
+  return (
+    <>
+      <div className="dash" style={{ marginBottom: 16 }}>
+        <Panel title="Connection" className="s6">
+          <dl className="pairs">
+            <dt>Books</dt>
+            <dd>{conn.mode === "live" ? <Pill tone="good">Live company {conn.realmId}</Pill> : <Pill tone="info">Sample books, built from the ERP</Pill>}</dd>
+            <dt>Last sync</dt>
+            <dd>{conn.lastSyncAt ? conn.lastSyncAt.toLocaleString("en-GB", { timeZone: "Africa/Nairobi" }) : "Never"}</dd>
+            {conn.connectedBy && (
+              <>
+                <dt>Connected by</dt>
+                <dd>{conn.connectedBy}</dd>
+              </>
+            )}
+            {conn.lastError && (
+              <>
+                <dt>Last error</dt>
+                <dd className="bad">{conn.lastError}</dd>
+              </>
+            )}
+          </dl>
+          <div className="row" style={{ marginTop: 12 }}>
+            <form action={syncQboAction}>
+              <input type="hidden" name="back" value="/settings?tab=quickbooks" />
+              <button>Sync now</button>
+            </form>
+            {keys && conn.mode !== "live" && (
+              <a className="btn secondary" href="/api/quickbooks/connect">
+                Connect to QuickBooks ({qboEnvironment()})
+              </a>
+            )}
+            {conn.mode === "live" && (
+              <form action={useQboSampleAction}>
+                <button className="secondary">Disconnect and use the sample</button>
+              </form>
+            )}
+          </div>
+        </Panel>
+        <Panel title="Before connecting a real company" className="s6">
+          {keys ? (
+            <p className="small">The QuickBooks keys are set. A director can connect; the ERP only reads, it never writes to QuickBooks.</p>
+          ) : (
+            <p className="small">
+              The Connect button appears once the server has <code>QBO_CLIENT_ID</code>, <code>QBO_CLIENT_SECRET</code>, <code>QBO_REDIRECT_URI</code> (a public https address ending in{" "}
+              <code>/api/quickbooks/callback</code>) and <code>QBO_ENVIRONMENT</code> (sandbox or production). These come from an app on developer.intuit.com. Until then the sample
+              books stand in, so the finance pages can be tried.
+            </p>
+          )}
+        </Panel>
+      </div>
+      <h2 className="section-title">Customers in QuickBooks</h2>
+      <p className="muted small">Matched automatically when the names are the same; set the rest by hand.</p>
+      <Table>
+        <thead>
+          <tr>
+            <th>QuickBooks customer</th>
+            <th>ERP customer</th>
+            <th>How</th>
+          </tr>
+        </thead>
+        <tbody>
+          {qboCustomers.map((q) => {
+            const m = maps.find((x) => x.qboCustomerId === q.qboId);
+            return (
+              <tr key={q.id}>
+                <td>{q.name}</td>
+                <td>
+                  <form action={mapQboCustomerAction} className="row">
+                    <input type="hidden" name="qboId" value={q.qboId} />
+                    <select name="customerId" defaultValue={m?.customerId ?? ""} aria-label={`ERP customer for ${q.name}`}>
+                      <option value="">Not matched</option>
+                      {erp.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.code}, {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button className="small secondary">Save</button>
+                  </form>
+                </td>
+                <td>{m ? m.how === "auto" ? <Pill tone="leaf">Same name</Pill> : <Pill>Set by hand</Pill> : <Pill tone="warn">Not matched</Pill>}</td>
+              </tr>
+            );
+          })}
+          {qboCustomers.length === 0 && (
+            <tr>
+              <td colSpan={3} className="muted">
+                Sync first to see QuickBooks customers.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </Table>
     </>
   );
 }

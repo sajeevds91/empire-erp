@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session-token";
+import { pathAllowed, roleHome } from "@/lib/role-paths";
 
 /**
  * Everything needs a signed-in staff user except the login page, the public
@@ -13,7 +14,12 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (PUBLIC.some((r) => r.test(pathname))) return NextResponse.next();
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
-  if (session) return NextResponse.next();
+  if (session) {
+    if (pathAllowed(session.role, pathname)) return NextResponse.next();
+    // A fenced role (accounts) goes back to its own home, whatever URL it typed.
+    if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Your role can't use this." }, { status: 403 });
+    return NextResponse.redirect(new URL(roleHome(session.role), req.url));
+  }
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   }

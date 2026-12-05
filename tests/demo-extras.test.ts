@@ -16,10 +16,15 @@ import { ensureBootstrapAdmin } from "@/services/users";
 import { customerApplications, customers, customerUsers, screeningList } from "@/db/schema";
 import { authenticateCustomer } from "@/services/customer-users";
 import { portalRundown } from "@/services/customer-portal";
+import { authenticate } from "@/services/users";
+import { qboRecords } from "@/db/schema";
+import { qboSummary } from "@/integrations/quickbooks/sync";
 
 const TODAY = "2026-12-05";
 process.env.DEMO_CUSTOMER_EMAIL = "buyer.pk@demo.example";
 process.env.DEMO_CUSTOMER_PASSWORD = "Test-portal-pass-1";
+process.env.DEMO_ACCOUNTS_EMAIL = "accounts@demo.example";
+process.env.DEMO_ACCOUNTS_PASSWORD = "Test-accounts-pass-1";
 let db: Db;
 let store: FileStore;
 
@@ -162,5 +167,12 @@ describe("demo production actuals", () => {
     expect(r.ok).toBe(true);
     const u = (await db.select().from(customerUsers).where(eq(customerUsers.email, "buyer.pk@demo.example")))[0];
     expect(u.mustChangePassword).toBe(false);
+  });
+
+  it("has an accounts user and a first QuickBooks sample sync", async () => {
+    const r = await authenticate(db, "accounts@demo.example", "Test-accounts-pass-1");
+    expect(r.ok && r.user.role).toBe("accounts");
+    expect((await db.select().from(qboRecords)).length).toBeGreaterThan(0);
+    expect((await qboSummary(db, TODAY)).lastSyncAt).not.toBeNull();
   });
 });

@@ -15,6 +15,8 @@ import { receivePoLine, setItemPhoto } from "@/services/procurement";
 import { KIND_SWATCH, swatchPng } from "./swatch";
 import { addScreening, approveApplication, recordQualification, rejectApplication, submitApplication, getApplicationByToken } from "@/services/applications";
 import { createCustomerUser } from "@/services/customer-users";
+import { sampleSource } from "@/integrations/quickbooks/sample";
+import { syncQuickBooks } from "@/integrations/quickbooks/sync";
 
 const BY = "demo data";
 
@@ -44,6 +46,10 @@ export async function seedExtras(db: Db, today = todayIso(), store?: FileStore) 
   await once(db, "po-photos", () => poPhotos(db, today, store ?? fileStore()));
   await once(db, "customer-portal", () => portalProfiles(db, today));
   await portalLogins(db);
+  await accountsLogin(db);
+  await once(db, "qbo-sample-sync", async () => {
+    await syncQuickBooks(db, sampleSource(db, today), BY);
+  });
 }
 
 /** Shipments loaded before the loaded date existed: a day before they sailed. */
@@ -482,4 +488,13 @@ async function portalLogins(db: Db) {
     if (!c) continue;
     await createCustomerUser(db, { customerId: c.id, email, name, password, mustChangePassword: false });
   }
+}
+
+/** The demo accounts clerk, from DEMO_ACCOUNTS_* in .env.local. Runs every start, like the portal logins. */
+async function accountsLogin(db: Db) {
+  const email = process.env.DEMO_ACCOUNTS_EMAIL?.trim().toLowerCase();
+  const password = process.env.DEMO_ACCOUNTS_PASSWORD;
+  if (!email || !password) return;
+  if (await db.query.users.findFirst({ where: eq(users.email, email) })) return;
+  await createUser(db, { email, name: "Grace Wanjiku", role: "accounts", password, mustChangePassword: false });
 }

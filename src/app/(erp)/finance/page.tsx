@@ -9,6 +9,8 @@ import { todayIso } from "@/domain/dates";
 import { AGEING_BUCKETS, ageingBucket, openBalance } from "@/domain/finance";
 import { cashFlow, listBills, listInvoices, listPayments, orderCosting, promptSchedule, receivables } from "@/services/finance";
 import { listSuppliers } from "@/services/procurement";
+import { QboBand } from "@/app/_ui/qbo-band";
+import { qboSummary } from "@/integrations/quickbooks/sync";
 import { billStepAction, invoiceEtimsAction, recordPaymentAction, saveBillAction } from "@/app/actions/v2";
 
 export const metadata = { title: "Finance" };
@@ -32,6 +34,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     <>
       <PageHead title="Finance" lede="Money owed to us, money we owe, and what the next eight weeks look like. Amounts in USD unless marked KES." />
       <Flash sp={sp} />
+      {can(u.role, "viewQuickBooks") && <QboBand s={await qboSummary(db, todayIso())} canSync={can(u.role, "syncQuickBooks")} back="/finance" />}
       <Tabs tabs={TABS} current={tab} />
       {tab === "receivables" && <Receivables edit={edit} />}
       {tab === "bills" && <Bills edit={edit} />}

@@ -765,3 +765,53 @@ export const customerUsers = pgTable("customer_users", {
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
+
+/* ---------- QuickBooks Online (read-only mirror) ---------- */
+
+/** The one QuickBooks connection. Tokens are sealed with a key derived from SESSION_SECRET. */
+export const qboConnection = pgTable("qbo_connection", {
+  id: serial("id").primaryKey(),
+  /** sample (built from the ERP's own books, no Intuit account) | live */
+  mode: text("mode").notNull().default("sample"),
+  realmId: text("realm_id"),
+  accessTokenEnc: text("access_token_enc"),
+  refreshTokenEnc: text("refresh_token_enc"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  connectedBy: text("connected_by"),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  createdAt: createdAt(),
+});
+
+/** Invoices, bills, payments, customers and vendors as QuickBooks last reported them. */
+export const qboRecords = pgTable(
+  "qbo_records",
+  {
+    id: serial("id").primaryKey(),
+    /** customer | vendor | invoice | bill | payment | bill_payment */
+    entity: text("entity").notNull(),
+    qboId: text("qbo_id").notNull(),
+    docNumber: text("doc_number"),
+    name: text("name"),
+    txnDate: date("txn_date", { mode: "string" }),
+    dueDate: date("due_date", { mode: "string" }),
+    amount: money("amount").notNull().default(0),
+    balance: money("balance").notNull().default(0),
+    currency: text("currency").notNull().default("USD"),
+    /** Home-currency units per one unit of the record's currency. */
+    exchangeRate: numeric("exchange_rate", { precision: 18, scale: 8, mode: "number" }).notNull().default(1),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("qbo_records_entity_id").on(t.entity, t.qboId)],
+);
+
+/** Which QuickBooks customer is which ERP customer. */
+export const qboCustomerMap = pgTable("qbo_customer_map", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").notNull().unique().references(() => customers.id),
+  qboCustomerId: text("qbo_customer_id").notNull().unique(),
+  qboName: text("qbo_name").notNull(),
+  /** auto (same name) | manual */
+  how: text("how").notNull().default("auto"),
+});
