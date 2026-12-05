@@ -1,6 +1,7 @@
 import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth";
 import { Flash, fmt } from "@/app/_ui/flash";
+import { GapChart } from "@/app/_ui/charts";
 import { PNL_LINES, RATIO_LABELS } from "@/domain/pnl";
 import { directorsView, periods } from "@/services/pnl";
 import { uploadPnlAction } from "@/app/actions/erp";
@@ -41,6 +42,12 @@ export default async function Directors({ searchParams }: { searchParams: Promis
               <p className="muted">What to do: {f.action}</p>
             </div>
           ))}
+          {view.benchmark && (
+            <div className="card">
+              <h2>Kenya against Empire Teas, percentage ratios</h2>
+              <GapChart rows={view.table.filter((r) => r.key.endsWith("_pct"))} />
+            </div>
+          )}
           <h2>Line by line</h2>
           <table>
             <thead><tr><th>Measure</th><th className="n">Kenya</th><th className="n">Empire Teas</th><th className="n">Gap</th></tr></thead>

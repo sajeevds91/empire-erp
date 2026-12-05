@@ -3,9 +3,10 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/session-token";
 import { Flash, fmt, fmtKg } from "@/app/_ui/flash";
+import { Bars } from "@/app/_ui/charts";
 import { listFollowUps } from "@/services/follow-ups";
 import { stockSummary } from "@/services/lots";
-import { listOrders, STATUS_LABELS, type OrderStatus } from "@/services/orders";
+import { listOrders, ORDER_FLOW, STATUS_LABELS, type OrderStatus } from "@/services/orders";
 import { directorsView } from "@/services/pnl";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -40,6 +41,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <Link href="/directors">Full directors&apos; view</Link>
         </div>
       )}
+      <div className="grid two">
+        <div className="card">
+          <h2>Tea in stock by standard</h2>
+          <Bars unit=" kg" rows={stock.filter((s) => s.kg > 0).sort((a, b) => b.kg - a.kg).map((s) => ({ label: s.code, value: s.kg, sub: `${s.lots} ${s.lots === 1 ? "lot" : "lots"}` }))} empty="No tea in stock yet. Import an auction report under Stock." />
+        </div>
+        <div className="card">
+          <h2>Open orders by stage</h2>
+          <Bars rows={ORDER_FLOW.slice(0, 7).map((st) => ({ label: STATUS_LABELS[st], value: open.filter((r) => r.order.status === st).length }))} empty="No open orders." />
+        </div>
+      </div>
       <h2>Orders by ship date</h2>
       <table>
         <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Ship by</th><th className="n">Kg</th><th>Latest</th></tr></thead>
