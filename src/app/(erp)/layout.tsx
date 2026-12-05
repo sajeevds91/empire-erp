@@ -35,6 +35,14 @@ const NAV: { title: string; items: Item[] }[] = [
     ],
   },
   {
+    title: "Warehouse",
+    items: [
+      { href: "/warehouse", label: "Racks and pallets", perm: "viewWarehouse" },
+      { href: "/warehouse/counts", label: "Stock counts", perm: "viewWarehouse" },
+      { href: "/warehouse/layout", label: "Rack layout", perm: "editSettings" },
+    ],
+  },
+  {
     title: "Make",
     items: [
       { href: "/blends", label: "Blends" },

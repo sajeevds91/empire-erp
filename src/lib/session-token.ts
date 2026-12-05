@@ -160,6 +160,11 @@ export const PERMISSIONS = {
   /** Buy tea: for an order it posts at once, for stock it waits for a director. */
   requestPurchase: ["director", "buyer"],
   approvePurchase: ["director"],
+  viewWarehouse: ["director", "coordinator", "warehouse", "planner", "factory", "quality"],
+  /** Put away, move pallets, flag positions, count. */
+  editWarehouse: ["director", "warehouse"],
+  /** Approve a count's adjustments, and change the rack layout. */
+  approveCount: ["director"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

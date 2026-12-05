@@ -36,8 +36,8 @@ describe("new roles", () => {
 });
 
 describe("view as", () => {
-  it("lists the eight views", () => {
-    expect(VIEWS.map((v) => v.label)).toEqual(["Director", "Finance", "Sales", "Tea buyer", "Production planner", "Factory", "Quality", "Customer"]);
+  it("lists the nine views", () => {
+    expect(VIEWS.map((v) => v.label)).toEqual(["Director", "Finance", "Sales", "Tea buyer", "Production planner", "Factory", "Quality", "Warehouse", "Customer"]);
   });
 
   it("a preview token is its own kind of token", async () => {

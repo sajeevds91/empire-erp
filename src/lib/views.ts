@@ -15,6 +15,7 @@ export const VIEWS: { value: string; label: string; role?: Role }[] = [
   { value: "planner", label: "Production planner", role: "planner" },
   { value: "factory", label: "Factory", role: "factory" },
   { value: "quality", label: "Quality", role: "quality" },
+  { value: "warehouse", label: "Warehouse", role: "warehouse" },
   { value: "customer", label: "Customer" },
 ];
 

@@ -21,6 +21,10 @@ import { recordPreShipmentQc } from "@/services/quality";
 import { buyableOrders, decidePurchase, requestPurchase } from "@/services/buying";
 import { teaStandards } from "@/db/schema";
 import { weekOfYear } from "@/domain/tea-prices";
+import { landedCost } from "@/domain/auction";
+import { stockMovements } from "@/db/schema";
+import { getSetting } from "@/services/settings";
+import { addRow, createWarehouse, putAwayLot, putAwayPallet, setPositionFlag } from "@/services/warehouse";
 
 const BY = "demo data";
 
@@ -52,6 +56,7 @@ export async function seedExtras(db: Db, today = todayIso(), store?: FileStore) 
   await once(db, "quality-checks", () => qualityDemo(db, store ?? fileStore()));
   await once(db, "quality-intake", () => intakeDemo(db, today));
   await once(db, "buying", () => buyingDemo(db, today));
+  await once(db, "warehouse", () => warehouseDemo(db, today));
   await portalLogins(db);
   await accountsLogin(db);
   await once(db, "qbo-sample-sync", async () => {
@@ -593,4 +598,74 @@ async function buyingDemo(db: Db, today: string) {
   await decidePurchase(db, ok.id, true, "Demo director");
   await requestPurchase(db, { ...base(2, 2, 3000, 2.88), purpose: "stock", notes: "Ahead of the dry-season rise" }, "Wanjiru Kamau");
   await requestPurchase(db, { ...base(3, 1, 1200, 3.4), purpose: "stock", notes: "Short of this standard for Q1 blends" }, "Wanjiru Kamau");
+}
+
+/**
+ * The placeholder store: one warehouse, four rows of 20 bays by 10 levels, about two-thirds full.
+ * The tea on hand fills only a corner of 800 positions, so tea held for blending is added as
+ * passed lots bought over the last five months. Made-up gardens and brokers.
+ */
+async function warehouseDemo(db: Db, today: string) {
+  const stds = await db.select().from(teaStandards).orderBy(teaStandards.code);
+  const wh = await createWarehouse(db, { code: "MSA", name: "Mombasa main store" });
+  const rows = [];
+  for (const [i, label] of ["A", "B", "C", "D"].entries()) rows.push(await addRow(db, { warehouseId: wh.id, label, bays: 20, levels: 10, zoneStandardId: i === 0 && stds[0] ? stds[0].id : null }));
+  // A bent beam and a delivery on its way.
+  for (const level of [9, 10]) await setPositionFlag(db, { rowId: rows[2].id, bay: 20, level }, "blocked", "Beam bent by a forklift, waiting for repair");
+  for (let bay = 15; bay <= 20; bay++) await setPositionFlag(db, { rowId: rows[3].id, bay, level: 1 }, "reserved", "Held for sale 2026/50 delivery");
+
+  // Tea held for blending, older first so it sits lower and nearer the front.
+  const lc = await getSetting(db, "landedCost");
+  const company = await kenyaCompanyId(db);
+  const gardens = ["Kiptenden", "Chemamul", "Ndaragwa", "Kapsumbeiwa", "Gitugi", "Tegat", "Mudete"];
+  let n = 0;
+  for (let w = 22; w >= 1; w--) {
+    for (const [si, s] of stds.entries()) {
+      if ((w + si) % 2) continue;
+      n++;
+      const saleDate = addDays(today, -w * 7 - 1);
+      const kg = 4000 + ((n * 1373) % 5) * 1000;
+      const price = round2((s.estimatePerKg ?? 2.9) * (0.92 + ((n * 37) % 17) / 100));
+      const { levyPerKg, costPerKg } = landedCost(price, lc);
+      const [lot] = await db
+        .insert(lots)
+        .values({
+          companyId: company,
+          source: "auction",
+          saleNo: `${saleDate.slice(0, 4)}/${String(weekOfYear(saleDate)).padStart(2, "0")}`,
+          saleDate,
+          broker: ["Rift Valley Brokers", "Kilima Tea Brokers"][n % 2],
+          brokerLot: String(7000 + n),
+          garden: gardens[n % gardens.length],
+          grade: s.grade,
+          standardId: s.id,
+          packages: Math.round(kg / 60),
+          totalKg: kg,
+          remainingKg: kg,
+          auctionPricePerKg: price,
+          levyPerKg,
+          costPerKg,
+          warehouse: "Mombasa",
+          qcStatus: "passed",
+        })
+        .returning();
+      await db.insert(stockMovements).values({ lotId: lot.id, kind: "receipt", kg, by: "seed", reason: `Auction sale ${lot.saleNo}, held for blending` });
+    }
+  }
+  const inStock = await db.select().from(lots).orderBy(asc(lots.saleDate), asc(lots.id));
+  const target = Math.round(800 * 0.66);
+  let placed = 0;
+  for (const l of inStock) {
+    if (l.remainingKg <= 0) continue;
+    if (placed >= target - 40) break;
+    placed += (await putAwayLot(db, l.id, "seed", wh.id)).length;
+  }
+  // Packaging up high, packed goods waiting to ship.
+  for (const it of await db.select().from(packagingItems)) {
+    const count = 2 + (it.id % 3);
+    for (let i = 0; i < count; i++) await putAwayPallet(db, { kind: "packaging", itemId: it.id, qty: round2(Math.max(1, it.onHand) / count) }, "seed", wh.id);
+  }
+  for (const so of (await db.select().from(shopOrders)).filter((x) => x.status === "done")) {
+    for (let left = so.kg; left > 0; left -= 1000) await putAwayPallet(db, { kind: "packed", shopOrderId: so.id, qty: Math.min(1000, left) }, "seed", wh.id);
+  }
 }

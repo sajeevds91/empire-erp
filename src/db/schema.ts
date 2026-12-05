@@ -851,3 +851,117 @@ export const purchaseRequests = pgTable("purchase_requests", {
   lotId: integer("lot_id").references(() => lots.id),
   createdAt: createdAt(),
 });
+
+/* ---------- warehouse: racks, pallets and stock counts ---------- */
+
+export const warehouses = pgTable("warehouses", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
+/** A rack row: bays along it (1 at the aisle front), levels up it (1 is the floor). Forklift aisles run between rows. */
+export const rackRows = pgTable(
+  "rack_rows",
+  {
+    id: serial("id").primaryKey(),
+    warehouseId: integer("warehouse_id").notNull().references(() => warehouses.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    bays: integer("bays").notNull(),
+    levels: integer("levels").notNull(),
+    /** Kept for one tea standard when set. */
+    zoneStandardId: integer("zone_standard_id").references(() => teaStandards.id),
+    sort: integer("sort").notNull().default(0),
+  },
+  (t) => [uniqueIndex("rack_rows_label").on(t.warehouseId, t.label)],
+);
+
+/** One pallet at one position: a lot of tea, packaging, or packed finished goods. */
+export const pallets = pgTable(
+  "pallets",
+  {
+    id: serial("id").primaryKey(),
+    rowId: integer("row_id").notNull().references(() => rackRows.id),
+    bay: integer("bay").notNull(),
+    level: integer("level").notNull(),
+    /** lot | packaging | packed */
+    kind: text("kind").notNull(),
+    lotId: integer("lot_id").references(() => lots.id),
+    itemId: integer("item_id").references(() => packagingItems.id),
+    shopOrderId: integer("shop_order_id").references(() => shopOrders.id),
+    /** Kg for tea and packed goods; units for packaging. */
+    qty: numeric("qty", { precision: 14, scale: 3, mode: "number" }).notNull(),
+    placedAt: createdAt(),
+  },
+  (t) => [uniqueIndex("pallets_position").on(t.rowId, t.bay, t.level), index("pallets_lot").on(t.lotId)],
+);
+
+/** Positions taken out of use (blocked: damaged beam) or held for an expected delivery (reserved). */
+export const positionFlags = pgTable(
+  "position_flags",
+  {
+    id: serial("id").primaryKey(),
+    rowId: integer("row_id").notNull().references(() => rackRows.id, { onDelete: "cascade" }),
+    bay: integer("bay").notNull(),
+    level: integer("level").notNull(),
+    state: text("state").notNull(),
+    note: text("note"),
+  },
+  (t) => [uniqueIndex("position_flags_position").on(t.rowId, t.bay, t.level)],
+);
+
+export const palletMoves = pgTable("pallet_moves", {
+  id: serial("id").primaryKey(),
+  palletId: integer("pallet_id").notNull(),
+  /** put_away | move | count | removed */
+  kind: text("kind").notNull(),
+  fromRowId: integer("from_row_id"),
+  fromBay: integer("from_bay"),
+  fromLevel: integer("from_level"),
+  toRowId: integer("to_row_id"),
+  toBay: integer("to_bay"),
+  toLevel: integer("to_level"),
+  reason: text("reason"),
+  by: text("by").notNull(),
+  createdAt: createdAt(),
+});
+
+export const stockCounts = pgTable("stock_counts", {
+  id: serial("id").primaryKey(),
+  warehouseId: integer("warehouse_id").notNull().references(() => warehouses.id),
+  /** warehouse | row | positions */
+  scope: text("scope").notNull(),
+  rowId: integer("row_id").references(() => rackRows.id),
+  /** open | submitted | approved | rejected */
+  status: text("status").notNull().default("open"),
+  startedBy: text("started_by").notNull(),
+  submittedBy: text("submitted_by"),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  decidedBy: text("decided_by"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+  accuracyPct: numeric("accuracy_pct", { precision: 5, scale: 1, mode: "number" }),
+  createdAt: createdAt(),
+});
+
+export const stockCountLines = pgTable(
+  "stock_count_lines",
+  {
+    id: serial("id").primaryKey(),
+    countId: integer("count_id").notNull().references(() => stockCounts.id, { onDelete: "cascade" }),
+    rowId: integer("row_id").notNull(),
+    bay: integer("bay").notNull(),
+    level: integer("level").notNull(),
+    expectedPalletId: integer("expected_pallet_id"),
+    expectedLotId: integer("expected_lot_id"),
+    expectedKg: numeric("expected_kg", { precision: 14, scale: 3, mode: "number" }),
+    counted: boolean("counted").notNull().default(false),
+    countedEmpty: boolean("counted_empty").notNull().default(false),
+    countedLotId: integer("counted_lot_id"),
+    countedKg: numeric("counted_kg", { precision: 14, scale: 3, mode: "number" }),
+    discrepancy: text("discrepancy"),
+    countedBy: text("counted_by"),
+  },
+  (t) => [index("stock_count_lines_count").on(t.countId)],
+);

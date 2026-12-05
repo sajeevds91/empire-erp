@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { tryPutAwayLot } from "./warehouse";
 import type { Db } from "@/db/client";
 import { lots, orders, purchaseRequests, stockMovements, teaStandards } from "@/db/schema";
 import { landedCost } from "@/domain/auction";
@@ -53,6 +54,8 @@ async function postLot(tx: Tx | Db, r: PurchaseRequest, by: string) {
     .returning();
   const why = r.purpose === "order" ? `Bought for order ${r.orderId}` : `Bought for stock, approved by ${by}`;
   await tx.insert(stockMovements).values({ lotId: lot.id, kind: "receipt", kg: r.kg, orderId: r.orderId, by, reason: r.saleNo ? `${why}, sale ${r.saleNo}` : why });
+  // Onto the racks straight away; a full or missing warehouse leaves it in "to put away".
+  await tryPutAwayLot(tx, lot.id, by);
   return lot.id;
 }
 
