@@ -1,12 +1,14 @@
 import { and, asc, eq, inArray, isNull, like, lt } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { blends, customerPos, customers, invoices, machines, orderEvents, orderLines, orders, packSizes, settings, shipmentOrders, shipments, users } from "@/db/schema";
+import { blends, customerPos, customers, invoices, machines, orderEvents, orderLines, orders, packSizes, productionLogs, settings, shipmentOrders, shipments, shopOrders, users } from "@/db/schema";
 import { addDays, todayIso } from "@/domain/dates";
 import { round2 } from "@/domain/money";
 import { kenyaCompanyId } from "@/services/company";
 import { createInvoice, recordPayment } from "@/services/finance";
 import { nextNumber } from "@/services/settings";
 import { createUser } from "@/services/users";
+import { kgPerHour } from "@/domain/production";
+import { replan } from "@/services/production";
 
 const BY = "demo data";
 
@@ -31,6 +33,7 @@ export async function seedExtras(db: Db, today = todayIso()) {
   await once(db, "container-history", () => containerHistory(db, today));
   await once(db, "history-settle", () => settleHistory(db, today));
   await once(db, "sales-team", () => salesTeam(db, today));
+  await once(db, "production-logs", () => productionHistory(db, today));
 }
 
 /** Shipments loaded before the loaded date existed: a day before they sailed. */
@@ -237,4 +240,92 @@ async function salesTeam(db: Db, today: string) {
   // Two open orders nobody has touched for eight days.
   const quiet = (await db.select().from(orders).where(inArray(orders.status, ["confirmed", "pi_issued"])).orderBy(asc(orders.id))).slice(0, 2);
   for (const o of quiet) await db.update(orders).set({ lastActionAt: new Date(`${addDays(today, -8)}T10:00:00Z`) }).where(eq(orders.id, o.id));
+}
+
+/** How each machine really runs against its planning efficiency. Tea bag machine 1 is the slow one (about 62% against 80%). */
+const RUN_FACTOR: Record<string, number> = { "BLD-1": 0.95, "BLD-2": 0.98, "TBM-1": 0.775, "TBM-2": 0.9 };
+
+/**
+ * Shift logs for the jobs that have run: each machine's work laid back to
+ * back from yesterday's day shift, newest job first. Then the Felixstowe tea
+ * bag job moves onto tea bag machine 1 (machine 2 is broken down) for the
+ * earlier sailing, where the slow running pushes it past its cut-off.
+ */
+async function productionHistory(db: Db, today: string) {
+  const ms = await db.select().from(machines);
+  const jobs = await db.select().from(shopOrders).where(inArray(shopOrders.status, ["running", "done"]));
+  for (const m of ms) {
+    const mine = jobs
+      .filter((j) => j.machineId === m.id)
+      .sort((a, b) => (a.status === b.status ? b.id - a.id : a.status === "running" ? -1 : 1));
+    // A cursor that walks back through shifts: day 06:00-16:00, night 16:00-02:00.
+    let day = addDays(today, -1);
+    let shift: "day" | "night" = "day";
+    const back = () => {
+      if (shift === "night") shift = "day";
+      else {
+        shift = "night";
+        do day = addDays(day, -1);
+        while (new Date(`${day}T00:00:00Z`).getUTCDay() === 0);
+      }
+    };
+    const rated = kgPerHour({ ...m, efficiencyPct: 100 });
+    let k = 0;
+    for (const j of mine) {
+      const target = j.status === "running" ? Math.min(j.kg * 0.5, rated * (m.efficiencyPct / 100) * 10) : (j.kgOut ?? j.kg);
+      let left = target;
+      const made: (typeof productionLogs.$inferInsert)[] = [];
+      while (left > 0.5 && made.length < 40) {
+        k++;
+        const factor = (RUN_FACTOR[m.code] ?? 0.95) * (0.96 + noise(k * 2.3 + m.id) * 0.08);
+        const down = 15 + Math.floor(noise(k * 5.1 + m.id) * 40);
+        const perShift = rated * (m.efficiencyPct / 100) * factor * 10;
+        const kgDone = Math.round(Math.min(left, perShift) * 10) / 10;
+        const start = new Date(`${day}T${shift === "day" ? "06" : "16"}:00:00+03:00`);
+        const hours = Math.max(1, Math.min(10, (kgDone / perShift) * 10));
+        made.push({
+          shopOrderId: j.id,
+          machineId: m.id,
+          workDate: day,
+          shift,
+          startedAt: start,
+          endedAt: new Date(start.getTime() + hours * 3_600_000),
+          kgDone,
+          downtimeMinutes: Math.min(down, Math.floor(hours * 60) - 1),
+          downtimeReason: ["changeover", "cleaning", "breakdown", "changeover"][k % 4],
+          by: BY,
+        });
+        left -= kgDone;
+        back();
+      }
+      if (!made.length) continue;
+      await db.insert(productionLogs).values(made);
+      const first = made[made.length - 1].startedAt as Date;
+      const last = made[0].endedAt as Date;
+      await db
+        .update(shopOrders)
+        .set(j.status === "done" ? { startedAt: first, finishedAt: last } : { startedAt: first })
+        .where(eq(shopOrders.id, j.id));
+    }
+  }
+  // Tea bag machine 2 is down, so the Felixstowe tea bag job goes on machine 1 for the earlier sailing.
+  const tbm1 = ms.find((m) => m.code === "TBM-1");
+  const tbm2 = ms.find((m) => m.code === "TBM-2");
+  if (tbm1 && tbm2) {
+    const uk = await db
+      .select({ s: shopOrders })
+      .from(shopOrders)
+      .innerJoin(orders, eq(shopOrders.orderId, orders.id))
+      .innerJoin(customers, eq(orders.customerId, customers.id))
+      .where(and(eq(shopOrders.machineId, tbm2.id), eq(shopOrders.status, "planned"), eq(customers.code, "DEMO-UK")));
+    for (const { s } of uk) {
+      await db
+        .update(shopOrders)
+        .set({ machineId: tbm1.id, cargoCutoffOn: addDays(today, 6), inspectionOn: addDays(today, 5) })
+        .where(eq(shopOrders.id, s.id));
+      await db.update(orders).set({ shipBy: addDays(today, 7) }).where(eq(orders.id, s.orderId));
+      if (s.orderLineId) await db.update(orderLines).set({ machineId: tbm1.id }).where(eq(orderLines.id, s.orderLineId));
+    }
+  }
+  await replan(db, today);
 }

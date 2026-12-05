@@ -68,3 +68,28 @@ describe("demo sales team", () => {
     expect(lines.filter((l) => l.machineId).length).toBeGreaterThan(lines.length / 2);
   });
 });
+
+import { atRiskOrders, machineActuals, projectJobs } from "@/services/actuals";
+import { productionLogs, shopOrders, machines as machinesT } from "@/db/schema";
+
+describe("demo production actuals", () => {
+  it("logs every running and done shop order, with tea bag machine 1 running slow", async () => {
+    const jobs = await db.select().from(shopOrders).where(inArray(shopOrders.status, ["running", "done"]));
+    const logs = await db.select().from(productionLogs);
+    for (const j of jobs) expect(logs.some((l) => l.shopOrderId === j.id)).toBe(true);
+    const acts = await machineActuals(db, addDays(TODAY, -14), TODAY);
+    const tbm1 = acts.find((a) => a.machine.code === "TBM-1")!;
+    const absolute = (tbm1.eff.efficiencyPct! / 100) * tbm1.machine.efficiencyPct;
+    expect(absolute).toBeGreaterThan(58);
+    expect(absolute).toBeLessThan(66);
+  });
+
+  it("the slow tea bag machine knocks the Felixstowe tea bag order past its cut-off", async () => {
+    const proj = await projectJobs(db, TODAY);
+    expect(proj.some((p) => p.machine.code === "TBM-1" && p.slipDays > 0)).toBe(true);
+    const risk = await atRiskOrders(db, TODAY);
+    const uk = risk.find((r) => r.order.customer === "Thamesbrook Tea Co");
+    expect(uk?.job.machine.code).toBe("TBM-1");
+    void machinesT;
+  });
+});

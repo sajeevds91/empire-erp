@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { blends, customers, downtime, machines, orderLines, orders, packSizes, shipmentOrders, shipments, shopOrders } from "@/db/schema";
+import { blends, customers, downtime, machines, orderLines, orders, packSizes, productionLogs, shipmentOrders, shipments, shopOrders } from "@/db/schema";
 import { addDays, todayIso } from "@/domain/dates";
 import { round3 } from "@/domain/money";
 import {
@@ -117,7 +117,8 @@ export async function createShopOrders(db: Db, orderId: number, by: string, toda
   const made: ShopOrder[] = [];
   for (const { line, blend, pack } of lines) {
     if (existing.some((s) => s.orderLineId === line.id)) continue;
-    const m = await pickMachine(db, blend.productType);
+    // The line's own machine wins; otherwise the least-loaded machine in the right work centre.
+    const m = line.machineId ? ((await db.query.machines.findFirst({ where: eq(machines.id, line.machineId) })) ?? null) : await pickMachine(db, blend.productType);
     const shopOrderNo = await nextNumber(db, "shop");
     const [s] = await db
       .insert(shopOrders)
@@ -200,8 +201,12 @@ export async function finishShopOrder(db: Db, id: number, kgOut: number, by: str
   if (!s) throw new Error("Shop order not found.");
   if (s.status !== "running") throw new Error("Only a running shop order can be finished.");
   if (!(kgOut > 0) || kgOut > s.kg * 1.02) throw new Error(`Enter the kg packed out (up to ${s.kg} kg).`);
+  await completeShopOrder(db, s, kgOut, by, today);
+}
+
+async function completeShopOrder(db: Db, s: ShopOrder, kgOut: number, by: string, today: string, finishedAt = new Date()) {
   const loss = lossPct(s.kg, kgOut);
-  await db.update(shopOrders).set({ status: "done", kgOut, lossPct: loss, finishedAt: new Date() }).where(eq(shopOrders.id, id));
+  await db.update(shopOrders).set({ status: "done", kgOut, lossPct: loss, finishedAt }).where(eq(shopOrders.id, s.id));
   await orderEvent(db, s.orderId, "note", `${s.shopOrderNo} done: ${kgOut} kg packed, loss ${loss}%`, by);
   const left = await db.select().from(shopOrders).where(and(eq(shopOrders.orderId, s.orderId), ne(shopOrders.status, "done")));
   if (!left.length) {
@@ -209,6 +214,71 @@ export async function finishShopOrder(db: Db, id: number, kgOut: number, by: str
     await orderEvent(db, s.orderId, "status", "Status: Packed (all shop orders done)", by);
   }
   await replan(db, today);
+}
+
+/** Local Nairobi time "YYYY-MM-DDTHH:mm" (or a full ISO string) to a Date. */
+function nairobi(t: string) {
+  return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(t) ? t : `${t.length === 16 ? `${t}:00` : t}+03:00`);
+}
+
+export const SHIFTS = { day: "Day", night: "Night" } as const;
+
+/**
+ * Logs a shift's work on a shop order. The first log starts a released job;
+ * once the logs add up to the job's kg it is finished with that kg out.
+ */
+export async function logProduction(
+  db: Db,
+  input: {
+    shopOrderId: number;
+    workDate: string;
+    shift: keyof typeof SHIFTS;
+    startedAt: string;
+    endedAt: string;
+    kgDone: number;
+    downtimeMinutes?: number;
+    downtimeReason?: string;
+    notes?: string;
+    by: string;
+  },
+  today = todayIso(),
+) {
+  const s = await db.query.shopOrders.findFirst({ where: eq(shopOrders.id, input.shopOrderId) });
+  if (!s) throw new Error("Shop order not found.");
+  const start = nairobi(input.startedAt);
+  const end = nairobi(input.endedAt);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || !(end > start)) throw new Error("The end time must be after the start.");
+  const runMinutes = (end.getTime() - start.getTime()) / 60_000;
+  const down = Math.max(0, Math.round(input.downtimeMinutes ?? 0));
+  if (down >= runMinutes) throw new Error("Downtime can't be longer than the run.");
+  if (!(input.kgDone >= 0)) throw new Error("Enter the kg done, 0 or more.");
+  if (!["released", "running"].includes(s.status)) throw new Error("Only a released or running shop order can be logged.");
+  await db.insert(productionLogs).values({
+    shopOrderId: s.id,
+    machineId: s.machineId,
+    workDate: input.workDate,
+    shift: input.shift,
+    startedAt: start,
+    endedAt: end,
+    kgDone: input.kgDone,
+    downtimeMinutes: down,
+    downtimeReason: down ? input.downtimeReason || "other" : null,
+    notes: input.notes || null,
+    by: input.by,
+  });
+  if (s.status === "released") {
+    await db.update(shopOrders).set({ status: "running", startedAt: start }).where(eq(shopOrders.id, s.id));
+    const o = await db.query.orders.findFirst({ where: eq(orders.id, s.orderId) });
+    if (o?.status === "allocated") {
+      await db.update(orders).set({ status: "in_production" }).where(eq(orders.id, o.id));
+      await orderEvent(db, o.id, "status", "Status: In production", input.by);
+    }
+  }
+  const logs = await db.select().from(productionLogs).where(eq(productionLogs.shopOrderId, s.id));
+  const total = round3(logs.reduce((t, l) => t + l.kgDone, 0));
+  await orderEvent(db, s.orderId, "note", `${s.shopOrderNo}: ${input.kgDone} kg logged (${SHIFTS[input.shift]} shift ${input.workDate}), ${total} of ${s.kg} kg done`, input.by);
+  if (total >= s.kg) await completeShopOrder(db, { ...s, status: "running" }, total, input.by, today, end);
+  else await replan(db, today);
 }
 
 export async function moveShopOrder(db: Db, id: number, machineId: number, today = todayIso()) {

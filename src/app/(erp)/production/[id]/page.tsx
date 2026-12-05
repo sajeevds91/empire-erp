@@ -4,11 +4,16 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/session-token";
 import { Flash } from "@/app/_ui/flash";
-import { kg, num, PageHead, Panel, Pill, SHOP_TONE, shortDate, Table } from "@/app/_ui/ui";
+import { kg, num, PageHead, Panel, Pill, SHOP_TONE, shortDate } from "@/app/_ui/ui";
 import { ROUTINGS } from "@/domain/production";
 import { getShopOrder, listMachines, SHOP_STATUS } from "@/services/production";
 import { musterBetween } from "@/services/people";
-import { shopOrderAction } from "@/app/actions/v2";
+import { logProductionAction, shopOrderAction } from "@/app/actions/v2";
+import { eq } from "drizzle-orm";
+import { productionLogs } from "@/db/schema";
+import { efficiency } from "@/domain/actuals";
+import { todayIso } from "@/domain/dates";
+import { DOWNTIME_REASONS } from "@/services/production";
 
 const when = (d: Date | null) =>
   d ? d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" }) : "–";
@@ -28,6 +33,10 @@ export default async function ShopOrderPage({ params, searchParams }: { params: 
   const crew = (await musterBetween(db, "2000-01-01", "2999-12-31")).filter((r) => r.m.shopOrderId === d.s.id);
   const routing = d.blend.productType === "teabag" ? ROUTINGS.teabag : ROUTINGS.bulk;
   const status = d.s.status as keyof typeof SHOP_STATUS;
+  const logs = await db.select().from(productionLogs).where(eq(productionLogs.shopOrderId, d.s.id)).orderBy(productionLogs.startedAt);
+  const doneKg = logs.reduce((t, l) => t + l.kgDone, 0);
+  const eff = d.machine && logs.length ? efficiency(d.machine, logs) : null;
+  const time = (x: Date) => x.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" });
   return (
     <>
       <PageHead
@@ -104,9 +113,57 @@ export default async function ShopOrderPage({ params, searchParams }: { params: 
               </table>
             </div>
           </Panel>
+          <Panel title="Shift log" flush>
+            <div className="log-head">
+              <span>
+                <b>{kg(doneKg)}</b> of {kg(d.s.kg)} done
+              </span>
+              {eff && eff.efficiencyPct !== null && (
+                <span className="small muted">
+                  Running at {num(eff.efficiencyPct)}% of plan, {num(eff.availabilityPct)}% of hours running
+                </span>
+              )}
+            </div>
+            <div className="table-wrap" style={{ margin: 0, border: 0 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    <th>Shift</th>
+                    <th>From</th>
+                    <th>To</th>
+                    <th className="n">Kg</th>
+                    <th className="n">Stopped</th>
+                    <th>Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logs.map((l) => (
+                    <tr key={l.id}>
+                      <td>{shortDate(l.workDate)}</td>
+                      <td>{l.shift === "night" ? "Night" : "Day"}</td>
+                      <td>{time(l.startedAt)}</td>
+                      <td>{time(l.endedAt)}</td>
+                      <td className="n">{num(l.kgDone)}</td>
+                      <td className="n">{l.downtimeMinutes ? `${l.downtimeMinutes} min` : "–"}</td>
+                      <td className="small muted">{l.downtimeReason ?? ""}</td>
+                    </tr>
+                  ))}
+                  {logs.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="muted">
+                        Nothing logged yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
           {crew.length > 0 && (
             <Panel title="Crew booked to this run" flush>
-              <Table>
+              <div className="table-wrap" style={{ margin: 0, border: 0 }}>
+                <table>
                 <thead>
                   <tr>
                     <th>Day</th>
@@ -123,7 +180,8 @@ export default async function ShopOrderPage({ params, searchParams }: { params: 
                     </tr>
                   ))}
                 </tbody>
-              </Table>
+              </table>
+              </div>
             </Panel>
           )}
         </div>
@@ -155,15 +213,66 @@ export default async function ShopOrderPage({ params, searchParams }: { params: 
                   <button>Start the run</button>
                 </form>
               )}
+              {(status === "released" || status === "running") && (
+                <form action={logProductionAction} className="stack log-form">
+                  <input type="hidden" name="id" value={d.s.id} />
+                  <div className="inline">
+                    <label>
+                      Day
+                      <input type="date" name="workDate" defaultValue={todayIso()} required />
+                    </label>
+                    <label>
+                      Shift
+                      <select name="shift" defaultValue="day">
+                        <option value="day">Day</option>
+                        <option value="night">Night</option>
+                      </select>
+                    </label>
+                    <label>
+                      From
+                      <input type="time" name="start" defaultValue="06:00" required />
+                    </label>
+                    <label>
+                      To
+                      <input type="time" name="end" defaultValue="16:00" required />
+                    </label>
+                  </div>
+                  <div className="inline">
+                    <label>
+                      Kg done
+                      <input type="number" name="kgDone" step="0.1" min="0" required style={{ width: 110 }} />
+                    </label>
+                    <label>
+                      Minutes stopped
+                      <input type="number" name="downtimeMinutes" min="0" defaultValue={0} style={{ width: 90 }} />
+                    </label>
+                    <label>
+                      Why
+                      <select name="downtimeReason" defaultValue="">
+                        <option value="">No stop</option>
+                        {DOWNTIME_REASONS.map((r) => (
+                          <option key={r} value={r}>
+                            {r.replace("_", " ")}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <button>Log the shift</button>
+                  <p className="small muted" style={{ margin: 0 }}>
+                    The first log starts the run. Once the logs reach {kg(d.s.kg)} the job is finished with that kg.
+                  </p>
+                </form>
+              )}
               {status === "running" && (
-                <form action={shopOrderAction} className="stack">
+                <form action={shopOrderAction} className="stack" style={{ marginTop: 16 }}>
                   <input type="hidden" name="id" value={d.s.id} />
                   <input type="hidden" name="step" value="finish" />
                   <label>
                     Kg packed out
                     <input name="kgOut" type="number" step="0.001" defaultValue={d.s.kg} required />
                   </label>
-                  <button>Finish and book the kg</button>
+                  <button className="secondary">Finish now and book the kg</button>
                 </form>
               )}
               {status === "done" && <p className="muted">Done {when(d.s.finishedAt)}.</p>}

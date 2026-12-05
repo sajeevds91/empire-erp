@@ -361,3 +361,20 @@ form.inline.tight > * { margin: 0; }
 .due-list { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--rule, #E2E7E4); display: grid; gap: 4px; }
 .due-list li { display: flex; gap: 8px; align-items: baseline; }
 .due-list .when { margin-left: auto; }
+
+/* ---------- production actuals ---------- */
+.log-head { display: flex; gap: 16px; align-items: baseline; justify-content: space-between; padding: 12px 20px 4px; flex-wrap: wrap; }
+.log-form .inline { flex-wrap: wrap; }
+.bar-key { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 10px; color: var(--ink-2); }
+.bar-key i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.machines-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); }
+.machines-grid > .panel { margin: 0; }
+.eff-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 8px; }
+.eff-stats .v { font-family: var(--display); font-size: 22px; font-weight: 650; color: var(--leaf-ink); font-variant-numeric: tabular-nums; }
+.eff-stats .v.short-ink { color: var(--liquor); }
+.eff-stats .l { font-size: 12px; color: var(--ink-2); }
+.eff-stats .s { font-size: 11px; color: var(--ink-3); }
+.day-bars { width: 100%; height: auto; display: block; }
+.day-bar:hover rect { filter: brightness(0.92); }
+.makeable { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+@media (max-width: 640px) { .machines-grid { grid-template-columns: 1fr; } .eff-stats { grid-template-columns: repeat(2, 1fr); } }

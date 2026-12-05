@@ -29,6 +29,7 @@ const NAV: { title: string; items: Item[] }[] = [
     items: [
       { href: "/blends", label: "Blends" },
       { href: "/production", label: "Production plan" },
+      { href: "/production/actuals", label: "Plan vs actual" },
       { href: "/production/machines", label: "Machines and downtime" },
     ],
   },

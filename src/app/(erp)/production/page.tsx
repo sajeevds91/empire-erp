@@ -9,6 +9,8 @@ import { addDays, daysBetween } from "@/domain/dates";
 import { kgPerHour } from "@/domain/production";
 import { planningBoard, SHOP_STATUS, WORK_CENTRES } from "@/services/production";
 import { shopOrderAction } from "@/app/actions/v2";
+import { atRiskOrders } from "@/services/actuals";
+import { todayIso } from "@/domain/dates";
 
 export const metadata = { title: "Production plan" };
 
@@ -23,6 +25,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
   const days = sp.days === "14" ? 14 : 21;
   const plan = await planningBoard(db, undefined, days);
   const edit = can(u.role, "editProduction");
+  const risk = await atRiskOrders(db, todayIso());
   const jobs = plan.board.flatMap((b) => b.jobs.map((j) => ({ ...j, machine: b.machine })));
   const open = jobs.filter((j) => j.s.status !== "done");
   const late = open.filter((j) => j.s.late);
@@ -57,6 +60,9 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
         lede="Shop orders are planned back from each container's cargo cut-off, less a day for the Tea Board inspection. Downtime comes off capacity and the plan is worked out again whenever it is logged."
         actions={
           <>
+            <Link className="btn secondary" href="/production/actuals">
+              Plan vs actual
+            </Link>
             <Link className="btn secondary" href={days === 21 ? "/production?days=14" : "/production"}>
               Show {days === 21 ? "14" : "21"} days
             </Link>
@@ -69,6 +75,20 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
         }
       />
       <Flash sp={sp} />
+      {risk.length > 0 && (
+        <div className="msg error" role="status">
+          <b>
+            {risk.length} order{risk.length === 1 ? "" : "s"} at risk at the real running speed:
+          </b>{" "}
+          {risk.map((r, i) => (
+            <span key={r.job.shopOrderId}>
+              {i > 0 && ", "}
+              <Link href={`/orders/${r.order.id}`}>{r.order.orderNo}</Link> ({r.order.customer}, {r.daysOver} day{r.daysOver === 1 ? "" : "s"} over)
+            </span>
+          ))}
+          . <Link href="/production/actuals">See plan vs actual</Link>
+        </div>
+      )}
       <div className="dash" style={{ marginBottom: 16 }}>
         <Panel className="s8" title="Load this week">
           {plan.board.map((b) => (

@@ -412,6 +412,28 @@ export const shopOrders = pgTable("shop_orders", {
   createdAt: createdAt(),
 });
 
+/** What a shift actually did on a shop order: hours, kg and the time lost. */
+export const productionLogs = pgTable(
+  "production_logs",
+  {
+    id: serial("id").primaryKey(),
+    shopOrderId: integer("shop_order_id").notNull().references(() => shopOrders.id, { onDelete: "cascade" }),
+    machineId: integer("machine_id").references(() => machines.id),
+    workDate: date("work_date", { mode: "string" }).notNull(),
+    /** day | night */
+    shift: text("shift").notNull().default("day"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }).notNull(),
+    kgDone: kg("kg_done").notNull(),
+    downtimeMinutes: integer("downtime_minutes").notNull().default(0),
+    downtimeReason: text("downtime_reason"),
+    notes: text("notes"),
+    by: text("by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("production_logs_machine_idx").on(t.machineId, t.workDate)],
+);
+
 export const suppliers = pgTable("suppliers", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),

@@ -4,7 +4,7 @@ import { parsePayrollRates } from "@/domain/payroll";
 import { parseLicences } from "@/domain/compliance";
 import { getSetting, setSetting } from "@/services/settings";
 import { requireUser } from "@/lib/auth";
-import { todayIso } from "@/domain/dates";
+import { addDays, todayIso } from "@/domain/dates";
 import {
   approveBill,
   payBill,
@@ -20,6 +20,7 @@ import {
   createShopOrders,
   finishShopOrder,
   logDowntime,
+  logProduction,
   moveShopOrder,
   refreshMaterials,
   releaseShopOrder,
@@ -71,6 +72,28 @@ export async function shopOrderAction(fd: FormData) {
     else if (step === "move") await moveShopOrder(db, sid, id(fd, "machineId"));
     else throw new Error("Unknown step.");
   }, { release: "Released to the floor; packaging issued.", start: "Started.", finish: "Finished and booked.", move: "Moved and re-planned." }[step] ?? "Saved.");
+}
+
+export async function logProductionAction(fd: FormData) {
+  const u = await requireUser("editProduction");
+  const sid = num(fd, "id") ?? 0;
+  await attempt(`/production/${sid}`, async () => {
+    const day = str(fd, "workDate");
+    const shift = str(fd, "shift") === "night" ? "night" : "day";
+    const endDay = shift === "night" && str(fd, "end") < str(fd, "start") ? addDays(day, 1) : day;
+    await logProduction(await getDb(), {
+      shopOrderId: sid,
+      workDate: day,
+      shift,
+      startedAt: `${day}T${str(fd, "start")}`,
+      endedAt: `${endDay}T${str(fd, "end")}`,
+      kgDone: num(fd, "kgDone") ?? Number.NaN,
+      downtimeMinutes: num(fd, "downtimeMinutes") ?? 0,
+      downtimeReason: str(fd, "downtimeReason"),
+      notes: str(fd, "notes"),
+      by: u.email,
+    });
+  }, "Shift logged.");
 }
 
 export async function saveMachineAction(fd: FormData) {

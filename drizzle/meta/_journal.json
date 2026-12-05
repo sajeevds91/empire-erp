@@ -29,6 +29,13 @@
       "when": 1796484689383,
       "tag": "0003_sales_control",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796485139423,
+      "tag": "0004_production_logs",
+      "breakpoints": true
     }
   ]
 }
