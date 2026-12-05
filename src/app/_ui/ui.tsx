@@ -35,8 +35,14 @@ export function Panel({
   className = "",
   children,
   flush,
+  sub,
+  actions,
 }: {
   title?: React.ReactNode;
+  /** A line under the title: units, period, source. */
+  sub?: React.ReactNode;
+  /** Small items at the right of the head, such as a "Sample" pill. */
+  actions?: React.ReactNode;
   more?: { href: string; label: string };
   className?: string;
   children: React.ReactNode;
@@ -44,9 +50,10 @@ export function Panel({
 }) {
   return (
     <section className={`panel ${flush ? "flush" : ""} ${className}`}>
-      {(title || more) && (
+      {(title || more || actions) && (
         <div className="panel-head">
           {title && <h3>{title}</h3>}
+          {actions}
           {more && (
             <Link className="more" href={more.href}>
               {more.label}
@@ -54,6 +61,7 @@ export function Panel({
           )}
         </div>
       )}
+      {sub && <p className="panel-sub">{sub}</p>}
       {children}
     </section>
   );

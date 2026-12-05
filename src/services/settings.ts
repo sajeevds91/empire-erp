@@ -24,7 +24,25 @@ export const SETTING_DEFAULTS = {
   sales: { unattendedDays: 5 } as { unattendedDays: number },
   /** Packed tea above this moisture can't be loaded. */
   quality: { moistureMaxPct: 7 } as { moistureMaxPct: number },
+  /** Cash at the bank in USD and the credit lines behind it, for the 90-day capital view. Sample figures until finance enters real ones. */
+  treasury: {
+    cashUsd: 45_000,
+    facilities: [
+      { name: "Trade finance line", limitUsd: 250_000, drawnUsd: 180_000 },
+      { name: "Overdraft", limitUsd: 50_000, drawnUsd: 10_000 },
+    ],
+  } as Treasury,
 };
+
+export interface Facility {
+  name: string;
+  limitUsd: number;
+  drawnUsd: number;
+}
+export interface Treasury {
+  cashUsd: number;
+  facilities: Facility[];
+}
 
 export type CounterKind = "order" | "pi" | "shop" | "po" | "shipment" | "invoice";
 const PREFIX: Record<CounterKind, string> = { order: "SO", pi: "PI", shop: "SH", po: "PO", shipment: "SHP", invoice: "INV" };

@@ -659,3 +659,19 @@ a.thumb:hover { outline: 2px solid var(--leaf); outline-offset: 1px; }
   .stage-track li { font-size: 10.5px; }
   .pt-main .table-wrap { overflow-x: auto; }
 }
+
+/* ---------- capital and FX ---------- */
+.panel-sub { margin: -6px 0 12px; font-size: 12.5px; color: var(--ink-3); }
+.cap-legend { display: grid; gap: 2px; }
+.cap-table { margin-top: 12px; }
+.cap-table summary { cursor: pointer; font-size: 13px; color: var(--leaf); }
+.cap-table[open] summary { margin-bottom: 8px; }
+.fx-tiles { display: grid; gap: 14px; }
+.fx-tile { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
+.fx-tile:last-child { border-bottom: 0; padding-bottom: 0; }
+.fx-tile > div { display: grid; gap: 1px; }
+.fx-tile .fx-now { font-size: 20px; font-weight: 600; color: var(--ink); }
+.fx-tile p { grid-column: 1 / -1; margin: 0; }
+.rate-line { width: 100%; height: auto; }
+tr.row-now td { background: var(--leaf-pale, #E2EBDA); font-weight: 600; }
+.panel-head > .pill { margin-left: auto; }

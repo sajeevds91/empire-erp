@@ -10,6 +10,7 @@ import { AGEING_BUCKETS, ageingBucket, openBalance } from "@/domain/finance";
 import { cashFlow, listBills, listInvoices, listPayments, orderCosting, promptSchedule, receivables } from "@/services/finance";
 import { listSuppliers } from "@/services/procurement";
 import { QboBand } from "@/app/_ui/qbo-band";
+import { CapitalFx } from "./capital-fx";
 import { qboSummary } from "@/integrations/quickbooks/sync";
 import { billStepAction, invoiceEtimsAction, recordPaymentAction, saveBillAction } from "@/app/actions/v2";
 
@@ -21,6 +22,7 @@ const TABS = [
   { key: "prompts", label: "Auction prompts", href: "/finance?tab=prompts" },
   { key: "cash", label: "Cash flow", href: "/finance?tab=cash" },
   { key: "costing", label: "Pre vs post costing", href: "/finance?tab=costing" },
+  { key: "capital", label: "Capital and FX", href: "/finance?tab=capital" },
 ];
 const BUCKET = (b: string) => (b === "current" ? "Not yet due" : `${b} days`);
 
@@ -41,6 +43,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === "prompts" && <Prompts />}
       {tab === "cash" && <Cash />}
       {tab === "costing" && <Costing />}
+      {tab === "capital" && <CapitalFx edit={edit} />}
     </>
   );
 }
