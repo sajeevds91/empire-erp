@@ -822,3 +822,32 @@ export const qboCustomerMap = pgTable("qbo_customer_map", {
   /** auto (same name) | manual */
   how: text("how").notNull().default("auto"),
 });
+
+/**
+ * A tea buyer's purchase. For an order it posts the lot at once; for stock it
+ * waits for a director, and only approval posts the lot and its cost.
+ */
+export const purchaseRequests = pgTable("purchase_requests", {
+  id: serial("id").primaryKey(),
+  /** order | stock */
+  purpose: text("purpose").notNull(),
+  orderId: integer("order_id").references(() => orders.id),
+  standardId: integer("standard_id").notNull().references(() => teaStandards.id),
+  saleNo: text("sale_no"),
+  saleDate: date("sale_date", { mode: "string" }).notNull(),
+  broker: text("broker"),
+  brokerLot: text("broker_lot"),
+  garden: text("garden"),
+  grade: text("grade"),
+  kg: kg("kg").notNull(),
+  pricePerKg: money("price_per_kg").notNull(),
+  notes: text("notes"),
+  /** posted (for an order) | pending | approved | rejected */
+  status: text("status").notNull(),
+  requestedBy: text("requested_by").notNull(),
+  decidedBy: text("decided_by"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+  lotId: integer("lot_id").references(() => lots.id),
+  createdAt: createdAt(),
+});

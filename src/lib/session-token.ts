@@ -157,6 +157,9 @@ export const PERMISSIONS = {
   recordMuster: ["director", "coordinator", "warehouse", "factory"],
   editLeads: ["director", "sales"],
   editCompliance: ["director"],
+  /** Buy tea: for an order it posts at once, for stock it waits for a director. */
+  requestPurchase: ["director", "buyer"],
+  approvePurchase: ["director"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

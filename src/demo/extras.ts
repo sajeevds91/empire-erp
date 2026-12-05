@@ -18,6 +18,9 @@ import { createCustomerUser } from "@/services/customer-users";
 import { sampleSource } from "@/integrations/quickbooks/sample";
 import { syncQuickBooks } from "@/integrations/quickbooks/sync";
 import { recordPreShipmentQc } from "@/services/quality";
+import { buyableOrders, decidePurchase, requestPurchase } from "@/services/buying";
+import { teaStandards } from "@/db/schema";
+import { weekOfYear } from "@/domain/tea-prices";
 
 const BY = "demo data";
 
@@ -48,6 +51,7 @@ export async function seedExtras(db: Db, today = todayIso(), store?: FileStore) 
   await once(db, "customer-portal", () => portalProfiles(db, today));
   await once(db, "quality-checks", () => qualityDemo(db, store ?? fileStore()));
   await once(db, "quality-intake", () => intakeDemo(db, today));
+  await once(db, "buying", () => buyingDemo(db, today));
   await portalLogins(db);
   await accountsLogin(db);
   await once(db, "qbo-sample-sync", async () => {
@@ -571,4 +575,22 @@ async function qualityDemo(db: Db, store: FileStore) {
       await store.put(key, swatchPng(base, dark), "image/png");
     }
   }
+}
+
+/** A few tea buys: one for an order, one approved for stock, two waiting for a director. Made-up gardens and brokers. */
+async function buyingDemo(db: Db, today: string) {
+  const stds = await db.select().from(teaStandards).orderBy(teaStandards.code);
+  const order = (await buyableOrders(db))[0];
+  if (!stds.length) return;
+  const s = (i: number) => stds[i % stds.length];
+  const sale = (d: string) => `${d.slice(0, 4)}/${String(weekOfYear(d)).padStart(2, "0")}`;
+  const base = (i: number, daysAgo: number, kgs: number, price: number) => {
+    const d = addDays(today, -daysAgo);
+    return { standardId: s(i).id, saleNo: sale(d), saleDate: d, broker: ["Rift Valley Brokers", "Kilima Tea Brokers"][i % 2], brokerLot: String(9100 + i), garden: ["Kiptenden", "Chemamul", "Ndaragwa"][i % 3], grade: s(i).grade, kg: kgs, pricePerKg: price };
+  };
+  if (order) await requestPurchase(db, { ...base(0, 6, 2400, 3.05), purpose: "order", orderId: order.id }, "Wanjiru Kamau");
+  const ok = await requestPurchase(db, { ...base(1, 6, 1800, 2.74), purpose: "stock", notes: "Price at the season low" }, "Wanjiru Kamau");
+  await decidePurchase(db, ok.id, true, "Demo director");
+  await requestPurchase(db, { ...base(2, 2, 3000, 2.88), purpose: "stock", notes: "Ahead of the dry-season rise" }, "Wanjiru Kamau");
+  await requestPurchase(db, { ...base(3, 1, 1200, 3.4), purpose: "stock", notes: "Short of this standard for Q1 blends" }, "Wanjiru Kamau");
 }

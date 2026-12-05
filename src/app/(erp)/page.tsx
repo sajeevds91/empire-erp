@@ -17,6 +17,8 @@ import { SHIPMENT_LABELS } from "@/services/shipping";
 import { IsoCalendar } from "@/app/_ui/iso-calendar";
 import { containersPackedByDay } from "@/services/containers";
 
+import { pendingPurchases } from "@/services/buying";
+
 export const metadata = { title: "Dashboard" };
 
 const FLOW_LINKS: Record<string, string> = { bought: "/lots", stock: "/lots", allocated: "/orders", production: "/production", packed: "/shipments", shipped: "/shipments" };
@@ -32,7 +34,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const db = await getDb();
   const finance = can(u.role, "viewFinance");
   const directors = can(u.role, "viewDirectors");
-  const [d, due] = await Promise.all([companyDashboard(db, { withPnl: directors }), listFollowUps(db, { dueBefore: new Date() })]);
+  const [d, due, buys] = await Promise.all([
+    companyDashboard(db, { withPnl: directors }),
+    listFollowUps(db, { dueBefore: new Date() }),
+    can(u.role, "approvePurchase") ? pendingPurchases(db) : Promise.resolve([]),
+  ]);
   const today = d.today;
   const packed = await containersPackedByDay(db, addDays(today, -181), today);
 
@@ -41,6 +47,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const breakdowns = d.production.load.filter((m) => m.breakdown);
   const overdueCompliance = d.compliance.filter((c) => c.dueOn < today);
   const attention: { text: string; href: string; tone: "bad" | "warn" }[] = [
+    ...(buys.length ? [{ text: `${buys.length} tea purchase${buys.length > 1 ? "s" : ""} for stock waiting for your approval`, href: "/buying", tone: "warn" as const }] : []),
     ...breakdowns.map((m) => ({ text: `${m.machine.name} is down until ${shortDate(m.breakdown!.endsOn)}`, href: "/production/machines", tone: "bad" as const })),
     ...(lateJobs ? [{ text: `${lateJobs} shop order${lateJobs > 1 ? "s" : ""} will miss the cut-off`, href: "/production", tone: "bad" as const }] : []),
     ...(blocked ? [{ text: `${blocked} shop order${blocked > 1 ? "s" : ""} blocked`, href: "/production", tone: "warn" as const }] : []),
