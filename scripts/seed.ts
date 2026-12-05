@@ -1,12 +1,12 @@
 import { getDb } from "@/db/client";
+import { seedDemo } from "@/demo/seed";
 import { countUsers, createUser } from "@/services/users";
-import { seedDemo } from "./seed-data";
 
 /**
  * npm run db:seed
- * Adds demo data (once) and, if nobody can sign in yet, the first director:
- * from ADMIN_EMAIL / ADMIN_PASSWORD if set, otherwise with a random password
- * printed here once.
+ * Adds the demo company (once, dated around today) and, if nobody can sign in
+ * yet, the first director: from ADMIN_EMAIL / ADMIN_PASSWORD if set, otherwise
+ * with a random password printed here once.
  */
 async function main() {
   const db = await getDb();

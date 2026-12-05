@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { memoryDb, type Db } from "@/db/client";
 import { blends, customers, lots, orders, packSizes } from "@/db/schema";
-import { seedDemo } from "../scripts/seed-data";
+import { seedBasics } from "@/demo/basics";
 import { agentLogFollowUp, agentOrderStatus, agentPlaceOrder, findAgentCustomer } from "@/services/agent";
 import { importGeneralReport } from "@/services/auction-import";
 import { kenyaCompanyId } from "@/services/company";
@@ -16,7 +16,7 @@ let companyId: number;
 
 beforeAll(async () => {
   db = await memoryDb();
-  await seedDemo(db);
+  await seedBasics(db);
   companyId = await kenyaCompanyId(db);
 });
 
