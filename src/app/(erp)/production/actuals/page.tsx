@@ -191,10 +191,10 @@ export default async function ActualsPage() {
                   <td>
                     {r.job.shopOrderNo} <span className="small muted">on {r.job.machine.name}</span>
                   </td>
-                  <td>{shortDate(addDays(r.job.projectedFinishDay!, 1))}</td>
+                  <td className={r.job.projectedFinishDay ? "" : "bad"}>{r.job.projectedFinishDay ? shortDate(addDays(r.job.projectedFinishDay, 1)) : "Can't finish"}</td>
                   <td className={r.reason === "cut_off" ? "bad" : ""}>{shortDate(r.job.cutoffOn)}</td>
                   <td className={r.reason === "delivery" ? "bad" : ""}>{shortDate(r.order.requiredDelivery)}</td>
-                  <td className="n bad">{r.daysOver}</td>
+                  <td className="n bad">{r.daysOver ?? "–"}</td>
                 </tr>
               ))}
             </tbody>

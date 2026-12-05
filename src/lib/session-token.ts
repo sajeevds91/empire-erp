@@ -120,6 +120,8 @@ export const PERMISSIONS = {
   approveBlends: ["director", "taster"],
   editCustomers: ["director", "sales"],
   editOrders: ["director", "sales", "coordinator"],
+  /** Order notes and follow-ups: every staff role but accounts. */
+  workOrders: ["director", "sales", "coordinator", "taster", "warehouse"],
   allocateStock: ["director", "coordinator", "warehouse"],
   issuePi: ["director", "sales"],
   editProduction: ["director", "coordinator", "warehouse"],

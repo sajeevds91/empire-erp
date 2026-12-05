@@ -262,7 +262,7 @@ export async function statusAction(fd: FormData) {
 }
 
 export async function noteAction(fd: FormData) {
-  const u = await requireUser();
+  const u = await requireUser("workOrders");
   const id = Number(str(fd, "orderId"));
   await attempt(`/orders/${id}`, async () => addNote(await getDb(), id, str(fd, "message"), u.email), "Note added.");
 }
@@ -270,7 +270,7 @@ export async function noteAction(fd: FormData) {
 /* ---------- follow-ups ---------- */
 
 export async function scheduleFollowUpAction(fd: FormData) {
-  const u = await requireUser();
+  const u = await requireUser("workOrders");
   const back = str(fd, "back") || "/follow-ups";
   await attempt(back, async () => {
     const reason = str(fd, "reason");
@@ -287,7 +287,7 @@ export async function scheduleFollowUpAction(fd: FormData) {
 }
 
 export async function completeFollowUpAction(fd: FormData) {
-  const u = await requireUser();
+  const u = await requireUser("workOrders");
   const back = str(fd, "back") || "/follow-ups";
   await attempt(back, async () => {
     const outcome = str(fd, "outcome");

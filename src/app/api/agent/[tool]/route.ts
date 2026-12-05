@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { agentAuthorized } from "@/lib/agent-auth";
+import { agentAuthorized, toolAllowed } from "@/lib/agent-auth";
 import {
   agentCatalog,
   agentCustomerSummary,
@@ -78,6 +78,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ tool: string }
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { tool } = await ctx.params;
   if (!(tool in schemas)) return NextResponse.json({ error: "Unknown tool." }, { status: 404 });
+  if (!toolAllowed(auth.scope, tool)) return NextResponse.json({ error: "I can only help with your application here." }, { status: 403 });
   let body: unknown = {};
   try {
     body = await req.json();

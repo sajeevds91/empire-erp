@@ -17,6 +17,9 @@ import { orderEvent } from "./orders";
 import { consumeMaterials, materialsNeeded } from "./procurement";
 import { nextNumber } from "./settings";
 
+/** A job may run up to 2% over its kg (blending gain, a part bag); more is a typing error. */
+const MAX_OVER_RUN = 1.02;
+
 export type Machine = typeof machines.$inferSelect;
 export type ShopOrder = typeof shopOrders.$inferSelect;
 
@@ -200,7 +203,7 @@ export async function finishShopOrder(db: Db, id: number, kgOut: number, by: str
   const s = await db.query.shopOrders.findFirst({ where: eq(shopOrders.id, id) });
   if (!s) throw new Error("Shop order not found.");
   if (s.status !== "running") throw new Error("Only a running shop order can be finished.");
-  if (!(kgOut > 0) || kgOut > s.kg * 1.02) throw new Error(`Enter the kg packed out (up to ${s.kg} kg).`);
+  if (!(kgOut > 0) || kgOut > s.kg * MAX_OVER_RUN) throw new Error(`Enter the kg packed out (up to ${s.kg} kg).`);
   await completeShopOrder(db, s, kgOut, by, today);
 }
 
@@ -253,6 +256,9 @@ export async function logProduction(
   if (down >= runMinutes) throw new Error("Downtime can't be longer than the run.");
   if (!(input.kgDone >= 0)) throw new Error("Enter the kg done, 0 or more.");
   if (!["released", "running"].includes(s.status)) throw new Error("Only a released or running shop order can be logged.");
+  const before = (await db.select({ kg: productionLogs.kgDone }).from(productionLogs).where(eq(productionLogs.shopOrderId, s.id))).reduce((t, l) => t + l.kg, 0);
+  const left = round3(s.kg - before);
+  if (before + input.kgDone > s.kg * MAX_OVER_RUN) throw new Error(`That is more than this shop order has left: ${Math.max(0, left)} of ${s.kg} kg. Check the kg done.`);
   await db.insert(productionLogs).values({
     shopOrderId: s.id,
     machineId: s.machineId,

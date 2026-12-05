@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { bills, packBom, packagingItems, poLines, purchaseOrders, suppliers } from "@/db/schema";
 import { round2, round3 } from "@/domain/money";
@@ -145,7 +145,13 @@ async function orderedPo(db: Db | Tx, id: number) {
 async function closeIfComplete(tx: Tx, po: Po, on: string) {
   const lines = await tx.select().from(poLines).where(eq(poLines.poId, po.id));
   if (lines.some((l) => l.receivedQty === null)) return false;
-  await tx.update(purchaseOrders).set({ status: "received", receivedOn: on }).where(eq(purchaseOrders.id, po.id));
+  // Only the receipt that moves the PO from ordered to received books its bill.
+  const [closed] = await tx
+    .update(purchaseOrders)
+    .set({ status: "received", receivedOn: on })
+    .where(and(eq(purchaseOrders.id, po.id), eq(purchaseOrders.status, "ordered")))
+    .returning({ id: purchaseOrders.id });
+  if (!closed) return false;
   await tx.insert(bills).values({
     billNo: po.poNo,
     supplierId: po.supplierId,
@@ -160,14 +166,17 @@ async function closeIfComplete(tx: Tx, po: Po, on: string) {
 }
 
 async function bookLine(tx: Tx, line: typeof poLines.$inferSelect, input: { qty: number; photoKey: string; on: string; by: string }) {
+  // Claim the line first: a second click that raced past the checks finds it taken.
+  const [claimed] = await tx
+    .update(poLines)
+    .set({ receivedQty: round3(input.qty), receivedOn: input.on, receivedBy: input.by, photoKey: input.photoKey })
+    .where(and(eq(poLines.id, line.id), isNull(poLines.receivedQty)))
+    .returning({ id: poLines.id });
+  if (!claimed) throw new Error("This line is already received.");
   await tx
     .update(packagingItems)
     .set({ onHand: sql`${packagingItems.onHand} + ${input.qty}`, unitCost: line.unitCost })
     .where(eq(packagingItems.id, line.itemId));
-  await tx
-    .update(poLines)
-    .set({ receivedQty: round3(input.qty), receivedOn: input.on, receivedBy: input.by, photoKey: input.photoKey })
-    .where(eq(poLines.id, line.id));
 }
 
 /**

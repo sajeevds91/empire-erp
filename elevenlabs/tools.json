@@ -1,5 +1,5 @@
 {
-  "_readme": "Webhook tools for the ElevenLabs agent. Replace https://YOUR-ERP with the ERP's public address. Store AGENT_SECRET as a secret in ElevenLabs and send it in the x-agent-secret header on every tool.",
+  "_readme": "Webhook tools for the ElevenLabs agent. Replace https://YOUR-ERP with the ERP's public address. Store AGENT_SECRET as a secret in ElevenLabs and send it in the x-agent-secret header on every tool. get_applicant and qualify_applicant send AGENT_APPLICANT_SECRET instead: give those two tools, and no others, to the separate applicant agent on the /join page (ELEVENLABS_APPLICANT_AGENT_ID).",
   "tools": [
     {
       "name": "get_catalog",
@@ -160,7 +160,7 @@
       "method": "POST",
       "url": "https://YOUR-ERP/api/agent/applicant",
       "headers": {
-        "x-agent-secret": "{{secret:AGENT_SECRET}}"
+        "x-agent-secret": "{{secret:AGENT_APPLICANT_SECRET}}"
       },
       "body": {
         "application_token": {
@@ -175,7 +175,7 @@
       "method": "POST",
       "url": "https://YOUR-ERP/api/agent/qualify-applicant",
       "headers": {
-        "x-agent-secret": "{{secret:AGENT_SECRET}}"
+        "x-agent-secret": "{{secret:AGENT_APPLICANT_SECRET}}"
       },
       "body": {
         "application_token": {

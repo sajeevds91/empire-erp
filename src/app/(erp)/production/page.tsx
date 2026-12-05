@@ -83,7 +83,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
           {risk.map((r, i) => (
             <span key={r.job.shopOrderId}>
               {i > 0 && ", "}
-              <Link href={`/orders/${r.order.id}`}>{r.order.orderNo}</Link> ({r.order.customer}, {r.daysOver} day{r.daysOver === 1 ? "" : "s"} over)
+              <Link href={`/orders/${r.order.id}`}>{r.order.orderNo}</Link> ({r.order.customer}, {r.daysOver === null ? "can't finish at this speed" : `${r.daysOver} day${r.daysOver === 1 ? "" : "s"} over`})
             </span>
           ))}
           . <Link href="/production/actuals">See plan vs actual</Link>

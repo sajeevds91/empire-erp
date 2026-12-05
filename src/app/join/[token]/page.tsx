@@ -20,7 +20,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ to
   if (!a) notFound();
   const status = a.status === "held" ? "pending" : a.status;
   const copy = pendingCopy(status);
-  const agentId = process.env.ELEVENLABS_AGENT_ID;
+  const agentId = process.env.ELEVENLABS_APPLICANT_AGENT_ID;
   const vars = JSON.stringify({ application_token: token, applicant_company: a.company, applicant_name: a.contact });
   return (
     <main className="portal">

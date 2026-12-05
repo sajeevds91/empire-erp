@@ -46,22 +46,23 @@ export function stockRunDown({ receipts, monthlyUseKg, today, months = 6, leadTi
   const end = monthEnd(shiftMonth(today, months));
   const inByDay = new Map<string, number>();
   for (const r of receipts) if (r.kg > 0) inByDay.set(r.on, (inByDay.get(r.on) ?? 0) + r.kg);
-  // Anything that arrived before the window is counted on its first day.
-  let carried = 0;
-  for (const r of receipts) if (r.on < start && r.kg > 0) carried += r.kg;
+  // Tea that arrived before the window is used up day by day from its own
+  // arrival, so only what is left of it is carried into the window.
+  const first = receipts.reduce((m, r) => (r.kg > 0 && r.on < m ? r.on : m), start);
 
   const out: RunDownMonth[] = [];
   let stock = 0;
   let onHandKg = 0;
   let runOutOn: string | null = null;
   let cur: RunDownMonth | null = null;
+  for (let d = first; d < start; d = addDays(d, 1)) stock = r3(Math.max(0, stock + (inByDay.get(d) ?? 0) - daily));
   for (let d = start; d <= end; d = addDays(d, 1)) {
     const month = d.slice(0, 7);
     if (!cur || cur.month !== month) {
       cur = { month, openingKg: r3(stock), receivedKg: 0, usedKg: 0, closingKg: 0 };
       out.push(cur);
     }
-    const received = (inByDay.get(d) ?? 0) + (d === start ? carried : 0);
+    const received = inByDay.get(d) ?? 0;
     stock += received;
     cur.receivedKg += received;
     const used = Math.min(daily, stock);

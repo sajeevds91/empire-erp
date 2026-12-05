@@ -28,10 +28,11 @@ type Lot = typeof lots.$inferSelect;
 type Standard = typeof teaStandards.$inferSelect;
 export type Balance = typeof blendBalances.$inferSelect;
 
-/** Kg an order actually packed: the kg out of its finished shop orders. */
-async function packedKg(db: Db, orderId: number) {
+/** Kg of one blend an order actually packed: the kg out of the finished shop orders for those lines. */
+async function packedKg(db: Db, orderId: number, lineIds: number[], blendId: number) {
   const so = await db.select().from(shopOrders).where(eq(shopOrders.orderId, orderId));
-  return round3(so.filter((s) => s.status === "done").reduce((t, s) => t + (s.kgOut ?? 0), 0));
+  const mine = (s: (typeof so)[number]) => (s.orderLineId ? lineIds.includes(s.orderLineId) : s.blendId === blendId);
+  return round3(so.filter((s) => s.status === "done" && mine(s)).reduce((t, s) => t + (s.kgOut ?? 0), 0));
 }
 
 export async function createBlendBalance(
@@ -41,8 +42,6 @@ export async function createBlendBalance(
   const order = await db.query.orders.findFirst({ where: eq(orders.id, input.orderId) });
   if (!order) throw new Error("Order not found.");
   if (!(input.kg > 0)) throw new Error("Enter the kg kept back, more than 0.");
-  const packed = await packedKg(db, order.id);
-  if (input.kg > packed) throw new Error(`Can't keep back ${input.kg} kg: that is more than the order packed (${packed} kg).`);
   const existing = await db.select().from(blendBalances).where(eq(blendBalances.orderId, order.id));
   if (existing.length) throw new Error(`${order.orderNo} already has a balancer (${existing[0].code}).`);
 
@@ -53,6 +52,8 @@ export async function createBlendBalance(
   for (const l of lines) byBlend.set(l.blendId, (byBlend.get(l.blendId) ?? 0) + l.kg);
   const blendId = [...byBlend.entries()].sort((a, b) => b[1] - a[1])[0][0];
   const lineIds = lines.filter((l) => l.blendId === blendId).map((l) => l.id);
+  const packed = await packedKg(db, order.id, lineIds, blendId);
+  if (input.kg > packed) throw new Error(`Can't keep back ${input.kg} kg: that is more than the order packed of its main blend (${packed} kg).`);
 
   const allocs = await db
     .select({ lotId: orderAllocations.lotId, kg: orderAllocations.kg, costPerKg: orderAllocations.costPerKg, standardId: lots.standardId })

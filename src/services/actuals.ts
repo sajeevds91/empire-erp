@@ -84,9 +84,9 @@ export async function projectJobs(db: Db, today: string, lookbackDays = 14): Pro
 export interface AtRisk {
   order: { id: number; orderNo: string; customer: string; requiredDelivery: string | null };
   job: ProjectedJob;
-  /** Days past the cut-off or the delivery date, whichever is worse. */
-  daysOver: number;
-  reason: "cut_off" | "delivery";
+  /** Days past the cut-off or the delivery date, whichever is worse; null when the job can't finish at the current rate. */
+  daysOver: number | null;
+  reason: "cut_off" | "delivery" | "cant_finish";
 }
 
 /** Orders whose projected finish plus a day of inspection lands after the cut-off or the delivery date. */
@@ -100,20 +100,26 @@ export async function atRiskOrders(db: Db, today: string): Promise<AtRisk[]> {
     .where(inArray(orders.id, [...new Set(jobs.map((j) => j.orderId))]));
   const out: AtRisk[] = [];
   for (const j of jobs) {
-    if (!j.projectedFinishDay) continue;
     const r = os.find((x) => x.o.id === j.orderId)!;
+    const order = { id: r.o.id, orderNo: r.o.orderNo, customer: r.customer, requiredDelivery: r.o.requiredDelivery };
+    // At the rate the machine has run lately the job never finishes (a stopped
+    // machine, or a slow-down past the planning horizon): the worst risk of all.
+    if (!j.projectedFinishDay) {
+      out.push({ order, job: j, daysOver: null, reason: "cant_finish" });
+      continue;
+    }
     const ready = addDays(j.projectedFinishDay, 1);
     const overCut = daysBetween(j.cutoffOn, ready);
     const overDel = r.o.requiredDelivery ? daysBetween(r.o.requiredDelivery, ready) : -1;
     if (overCut <= 0 && overDel <= 0) continue;
     out.push({
-      order: { id: r.o.id, orderNo: r.o.orderNo, customer: r.customer, requiredDelivery: r.o.requiredDelivery },
+      order,
       job: j,
       daysOver: Math.max(overCut, overDel),
       reason: overCut >= overDel ? "cut_off" : "delivery",
     });
   }
-  return out.sort((a, b) => b.daysOver - a.daysOver);
+  return out.sort((a, b) => (b.daysOver ?? Infinity) - (a.daysOver ?? Infinity));
 }
 
 export interface FreeCapacity {
