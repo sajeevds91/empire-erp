@@ -1,7 +1,7 @@
 import { and, eq, gt, gte, inArray, lte, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { employees, lots, muster, orderAllocations, orderLines, orders, packagingItems, shipmentOrders, shipments, shopOrders } from "@/db/schema";
-import { addDays, daysBetween, monthEnd, monthStart, todayIso } from "@/domain/dates";
+import { addDays, daysBetween, todayIso } from "@/domain/dates";
 import { round2, round3 } from "@/domain/money";
 import { cashFlow, listBills, receivables } from "./finance";
 import { listCompliance } from "./leads";
@@ -20,10 +20,10 @@ export interface FlowStage {
 
 const sumKg = <T,>(rows: T[], f: (r: T) => number) => round3(rows.reduce((s, r) => s + f(r), 0));
 
-/** Where the kilos are: bought this month, in stock, allocated, in production, packed, shipped this month. */
+/** Where the kilos are: bought in the last 30 days, in stock, allocated, in production, packed, shipped in the last 30 days. */
 export async function kiloFlow(db: Db, today = todayIso()): Promise<FlowStage[]> {
-  const from = monthStart(today);
-  const to = monthEnd(today);
+  const from = addDays(today, -29);
+  const to = today;
   const bought = await db.select().from(lots).where(and(gte(lots.saleDate, from), lte(lots.saleDate, to)));
   const inStock = await db.select().from(lots).where(and(gt(lots.remainingKg, 0), ne(lots.qcStatus, "failed")));
   const orderKg = async (statuses: string[]) => {
@@ -51,12 +51,12 @@ export async function kiloFlow(db: Db, today = todayIso()): Promise<FlowStage[]>
     ? await db.select().from(orderLines).where(inArray(orderLines.orderId, shippedThisMonth.map((s) => s.orderId)))
     : [];
   return [
-    { key: "bought", label: "Bought at auction", kg: sumKg(bought, (l) => l.totalKg), note: `${bought.length} lots this month` },
+    { key: "bought", label: "Bought at auction", kg: sumKg(bought, (l) => l.totalKg), note: `${bought.length} lots in 30 days` },
     { key: "stock", label: "In stock", kg: sumKg(inStock, (l) => l.remainingKg), note: `${inStock.length} lots on hand` },
     { key: "allocated", label: "Allocated to orders", kg: sumKg(allocated, (a) => a.kg), note: `${allocatedOrders.length} orders waiting` },
     { key: "production", label: "In production", kg: sumKg(production, (s) => s.kg), note: `${production.length} shop orders` },
     { key: "packed", label: "Packed", kg: packed.kg, note: `${packed.count} orders ready` },
-    { key: "shipped", label: "Shipped", kg: sumKg(shippedLines, (l) => l.kg), note: `${new Set(shippedThisMonth.map((s) => s.orderId)).size} orders this month` },
+    { key: "shipped", label: "Shipped", kg: sumKg(shippedLines, (l) => l.kg), note: `${new Set(shippedThisMonth.map((s) => s.orderId)).size} orders in 30 days` },
   ];
 }
 

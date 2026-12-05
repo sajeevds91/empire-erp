@@ -1,31 +1,85 @@
 import Link from "next/link";
 import { requireSignedIn } from "@/lib/auth";
-import { can } from "@/lib/session-token";
+import { can, type Permission } from "@/lib/session-token";
 import { logout } from "@/app/actions/auth";
+import { Shell, type NavGroup } from "@/app/_ui/nav";
+
+type Item = { href: string; label: string; perm?: Permission };
+
+/** Sidebar grouped by the way tea moves through the business. */
+const NAV: { title: string; items: Item[] }[] = [
+  {
+    title: "Company",
+    items: [
+      { href: "/", label: "Dashboard" },
+      { href: "/directors", label: "Directors' P&L", perm: "viewDirectors" },
+      { href: "/compliance", label: "Compliance" },
+      { href: "/settings", label: "Settings", perm: "editSettings" },
+    ],
+  },
+  {
+    title: "Buy",
+    items: [
+      { href: "/lots", label: "Auction and stock" },
+      { href: "/procurement", label: "Packaging and POs" },
+    ],
+  },
+  {
+    title: "Make",
+    items: [
+      { href: "/blends", label: "Blends" },
+      { href: "/production", label: "Production plan" },
+      { href: "/production/machines", label: "Machines and downtime" },
+    ],
+  },
+  {
+    title: "Sell",
+    items: [
+      { href: "/leads", label: "Leads" },
+      { href: "/customers", label: "Customers" },
+      { href: "/samples", label: "Samples" },
+      { href: "/orders", label: "Orders" },
+      { href: "/follow-ups", label: "Follow-ups" },
+    ],
+  },
+  {
+    title: "Ship and get paid",
+    items: [
+      { href: "/shipments", label: "Shipments" },
+      { href: "/finance", label: "Finance", perm: "viewFinance" },
+    ],
+  },
+  {
+    title: "People",
+    items: [
+      { href: "/people", label: "Staff", perm: "viewPeople" },
+      { href: "/people/muster", label: "Daily muster", perm: "recordMuster" },
+      { href: "/people/payroll", label: "Payroll", perm: "editPeople" },
+    ],
+  },
+];
+
+const ROLE_LABEL: Record<string, string> = { director: "Director", sales: "Sales", coordinator: "Coordinator", taster: "Taster", warehouse: "Warehouse" };
 
 export default async function ErpLayout({ children }: { children: React.ReactNode }) {
   const u = await requireSignedIn();
+  const groups: NavGroup[] = NAV.map((g) => ({ title: g.title, items: g.items.filter((i) => !i.perm || can(u.role, i.perm)).map(({ href, label }) => ({ href, label })) })).filter(
+    (g) => g.items.length,
+  );
   return (
-    <>
-      <header className="top">
-        <span className="brand">Empire Kenya ERP</span>
-        <Link href="/">Dashboard</Link>
-        {can(u.role, "viewDirectors") && <Link href="/directors">Directors</Link>}
-        <Link href="/orders">Orders</Link>
-        <Link href="/follow-ups">Follow-ups</Link>
-        <Link href="/lots">Stock</Link>
-        <Link href="/blends">Blends</Link>
-        <Link href="/customers">Customers</Link>
-        <Link href="/samples">Samples</Link>
-        {can(u.role, "editSettings") && <Link href="/settings">Settings</Link>}
-        <span className="me">
-          <Link href="/account">{u.name}</Link> ({u.role}) ·{" "}
-          <form action={logout} style={{ display: "inline" }}>
-            <button className="secondary" style={{ padding: "2px 8px" }}>Sign out</button>
+    <Shell
+      groups={groups}
+      top={
+        <div className="who">
+          <Link href="/account">{u.name}</Link>
+          <span className="role">{ROLE_LABEL[u.role] ?? u.role}</span>
+          <form action={logout}>
+            <button className="secondary small">Sign out</button>
           </form>
-        </span>
-      </header>
-      <main>{children}</main>
-    </>
+        </div>
+      }
+    >
+      {children}
+    </Shell>
   );
 }
