@@ -6,10 +6,10 @@ import { CONTAINER_TYPES, type ContainerCode, type FillResult } from "@/domain/c
  * filled. No server-only imports: the customer order planner uses it too.
  */
 
-const LEAF = "#1F5C4A";
-const LEAF_PALE = "#DBE8E2";
-const RULE = "#9AA7A0";
-const LIQUOR = "#B8651B";
+const LEAF = "#3F6E31";
+const LEAF_PALE = "#E2EBDA";
+const RULE = "#A89A8E";
+const LIQUOR = "#8A6A24";
 
 function Box({ pct, label, over }: { pct: number; label: string; over?: boolean }) {
   const w = 132;
@@ -25,7 +25,7 @@ function Box({ pct, label, over }: { pct: number; label: string; over?: boolean 
       ))}
       <rect x="4" y="4" width={fillW} height={h - 8} rx="2" fill={over ? LIQUOR : LEAF} opacity={0.92} />
       <rect x={w - 9} y="6" width="4" height={h - 12} rx="1" fill={RULE} />
-      <text x={w / 2} y={h + 13} textAnchor="middle" fontSize="11" fill="#4A5650">
+      <text x={w / 2} y={h + 13} textAnchor="middle" fontSize="11" fill="#5A4A40">
         {label}
       </text>
     </svg>

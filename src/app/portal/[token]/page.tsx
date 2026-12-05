@@ -1,7 +1,7 @@
 import Script from "next/script";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
-import { LeafMark } from "@/app/_ui/nav";
+import { BrandLogo } from "@/app/_ui/nav";
 import { money, Pill, SHIP_TONE_SAFE, shortDate, Table } from "@/app/_ui/ui";
 import { agentCatalog, agentCustomerSummary, findAgentCustomer } from "@/services/agent";
 import { customerAccount } from "@/services/portal";
@@ -29,10 +29,10 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
   return (
     <main className="portal">
       <header className="row" style={{ gap: 12, marginBottom: 20 }}>
-        <LeafMark />
+        <BrandLogo width={96} />
         <div>
           <h1 style={{ margin: 0 }}>{customer.name}</h1>
-          <p className="muted" style={{ margin: 0 }}>Your account with Empire Teas Kenya</p>
+          <p className="muted" style={{ margin: 0 }}>Your account with Empire Kenya</p>
         </div>
       </header>
 

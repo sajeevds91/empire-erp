@@ -104,7 +104,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <Stat label="On hand" value={tonnes(d.stock.kg)} sub={d.stock.pendingQc ? `${d.stock.pendingQc} lots waiting for QC` : "All lots tasted"} />
           </div>
           <p className="small muted" style={{ marginBottom: 6 }}>Age since the auction sale</p>
-          <StackBar format={tonnes} parts={d.stock.buckets.map((b, i) => ({ label: b.label, value: b.kg, color: ["#1F5C4A", "#9DBFB1", "#D49A5E", "#B8651B"][i] }))} />
+          <StackBar format={tonnes} parts={d.stock.buckets.map((b, i) => ({ label: b.label, value: b.kg, color: ["#3F6E31", "#BCD9AA", "#C49A52", "#7A4A22"][i] }))} />
           {d.stock.lowPackaging.length > 0 && (
             <p className="small" style={{ marginTop: 12, marginBottom: 0 }}>
               Low packaging:{" "}

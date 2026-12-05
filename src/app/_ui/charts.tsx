@@ -5,15 +5,15 @@ import { num, tonnes, usd } from "./ui";
 /* All charts are hand-built SVG. Colours follow design-system.md: leaf for
  * the series, liquor for the one highlight, status colours only for state. */
 const C = {
-  leaf: "#1F5C4A",
-  leafSoft: "#9DBFB1",
-  leafPale: "#DBE8E2",
-  liquor: "#B8651B",
-  liquorSoft: "#E7C49F",
-  rule: "#DCE3DE",
-  ink3: "#6B7770",
+  leaf: "#3F6E31",
+  leafSoft: "#A9C79A",
+  leafPale: "#E2EBDA",
+  liquor: "#8A6A24",
+  liquorSoft: "#DCC089",
+  rule: "#E4DDD2",
+  ink3: "#76675D",
   bad: "#B3261E",
-  grey: "#B9C2BC",
+  grey: "#C7BCB0",
 };
 
 /* ---------- kilo-flow band ---------- */
@@ -48,7 +48,7 @@ export function KiloFlow({ stages, title, sub }: { stages: FlowStageView[]; titl
           return <path key={s.key} d={`M${x0},${13 - a / 2} L${x1},${13 - b / 2} L${x1},${13 + b / 2} L${x0},${13 + a / 2} Z`} fill={C.liquor} opacity={0.35 + 0.65 * (s.kg / max)} />;
         })}
         {stages.map((s, i) => (
-          <circle key={s.key} cx={i * step + 3} cy={13} r={5} fill="#F1D9C1" />
+          <circle key={s.key} cx={i * step + 3} cy={13} r={5} fill="#EAD7AE" />
         ))}
       </svg>
       <div className="flow-stages">
@@ -182,7 +182,7 @@ export function StackBar({ parts, format = usd }: { parts: { label: string; valu
 }
 
 /** Ageing buckets on a light-to-dark copper ramp; current in leaf. */
-export const AGE_COLORS = ["#1F5C4A", "#E7C49F", "#D49A5E", "#B8651B", "#7E4210"];
+export const AGE_COLORS = ["#3F6E31", "#E8D29C", "#C49A52", "#94622A", "#5E3220"];
 
 /* ---------- small vertical bars (pipeline, load by day) ---------- */
 
@@ -244,7 +244,7 @@ export interface GanttRow {
 }
 
 const JOB_FILL: Record<string, string> = { planned: C.leafPale, released: C.leafSoft, running: C.liquor, done: C.grey };
-const JOB_TEXT: Record<string, string> = { planned: "#123A2F", released: "#123A2F", running: "#fff", done: "#123A2F" };
+const JOB_TEXT: Record<string, string> = { planned: "#432717", released: "#432717", running: "#fff", done: "#432717" };
 
 /** Machines down the side, days across, shop orders as bars. Downtime is hatched; today is a copper line. */
 export function Gantt({ rows, from, days }: { rows: GanttRow[]; from: string; days: number }) {
@@ -260,8 +260,8 @@ export function Gantt({ rows, from, days }: { rows: GanttRow[]; from: string; da
       <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={`Production plan for ${rows.length} machines over ${days} days from ${shortDate(from)}`}>
         <defs>
           <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="6" height="6" fill="#EDEFED" />
-            <line x1="0" y1="0" x2="0" y2="6" stroke="#9AA59F" strokeWidth="2" />
+            <rect width="6" height="6" fill="#EFEBE5" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#A89A8E" strokeWidth="2" />
           </pattern>
           <pattern id="hatch-bad" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="#F7DEDB" />
@@ -332,7 +332,7 @@ export function Gantt({ rows, from, days }: { rows: GanttRow[]; from: string; da
                         <title>{j.title}</title>
                       </rect>
                       {bw > 60 && (
-                        <text className="barlbl" x={x0 + 8} y={y + rowH / 2 + 4} fill={j.blocked ? C.bad : JOB_TEXT[j.status] ?? "#123A2F"}>
+                        <text className="barlbl" x={x0 + 8} y={y + rowH / 2 + 4} fill={j.blocked ? C.bad : JOB_TEXT[j.status] ?? "#432717"}>
                           {j.label.length * 6.4 > bw - 12 ? j.label.slice(0, Math.max(3, Math.floor((bw - 12) / 6.4))) : j.label}
                         </text>
                       )}
@@ -351,7 +351,7 @@ export function Gantt({ rows, from, days }: { rows: GanttRow[]; from: string; da
         <span><i style={{ background: C.liquor }} />Running</span>
         <span><i style={{ background: "repeating-linear-gradient(45deg,#F7DEDB 0 3px,#B3261E 3px 5px)" }} />Blocked</span>
         <span><i style={{ background: "#fff", border: `2px solid ${C.bad}` }} />Late for its cut-off</span>
-        <span><i style={{ background: "repeating-linear-gradient(45deg,#EDEFED 0 3px,#9AA59F 3px 5px)" }} />Downtime</span>
+        <span><i style={{ background: "repeating-linear-gradient(45deg,#EFEBE5 0 3px,#A89A8E 3px 5px)" }} />Downtime</span>
         <span><i style={{ background: C.liquor, width: 3 }} />Today</span>
         <span>Dashed line: cargo cut-off</span>
       </div>

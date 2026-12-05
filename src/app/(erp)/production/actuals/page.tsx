@@ -8,9 +8,9 @@ import { atRiskOrders, freeCapacity, machineActuals, projectJobs, type MachineAc
 
 export const metadata = { title: "Plan vs actual" };
 
-const ACTUAL = "#1F5C4A";
-const PLAN = "#C6D6CD";
-const SHORT = "#B8651B";
+const ACTUAL = "#3F6E31";
+const PLAN = "#CFD9C4";
+const SHORT = "#8A6A24";
 
 /** Fourteen days of plan against actual for one machine: a pale plan bar behind each day's actual. */
 function DayBars({ a }: { a: MachineActuals }) {
@@ -27,8 +27,8 @@ function DayBars({ a }: { a: MachineActuals }) {
     <svg viewBox={`0 0 ${W} ${H + 6}`} className="day-bars" role="img" aria-label={`${a.machine.name}: plan and actual kg per day`}>
       {ticks.map((t) => (
         <g key={t}>
-          <line x1={padL} x2={W} y1={y(t)} y2={y(t)} stroke="#E3E8E5" />
-          <text x={padL - 6} y={y(t) + 3} textAnchor="end" fontSize="10" fill="#6B7770">
+          <line x1={padL} x2={W} y1={y(t)} y2={y(t)} stroke="#EBE5DC" />
+          <text x={padL - 6} y={y(t) + 3} textAnchor="end" fontSize="10" fill="#76675D">
             {t >= 1000 ? `${num(t / 1000, 1)}t` : num(t)}
           </text>
         </g>
@@ -43,7 +43,7 @@ function DayBars({ a }: { a: MachineActuals }) {
             <rect x={x - 3} y={y(d.planKg)} width={bw + 6} height={Math.max(0, H - padB + 4 - y(d.planKg))} rx="3" fill={PLAN} />
             {d.actualKg > 0 && <rect x={x + 2} y={y(d.actualKg)} width={bw - 4} height={Math.max(1, H - padB + 4 - y(d.actualKg))} rx="2" fill={short ? SHORT : ACTUAL} />}
             {(i % 2 === 0 || a.days.length <= 7) && (
-              <text x={x + bw / 2} y={H + 2} textAnchor="middle" fontSize="10" fill={dow === 0 ? "#9AA7A0" : "#4A5650"}>
+              <text x={x + bw / 2} y={H + 2} textAnchor="middle" fontSize="10" fill={dow === 0 ? "#A89A8E" : "#5A4A40"}>
                 {new Date(`${d.day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}
               </text>
             )}

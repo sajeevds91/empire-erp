@@ -12,10 +12,10 @@ import { keepBalancerAction } from "@/app/actions/v2";
 
 export const metadata = { title: "Stock by standard" };
 
-const LEAF = "#1F5C4A";
-const OLDEST = "#B8651B";
+const LEAF = "#3F6E31";
+const OLDEST = "#8A6A24";
 /** Lightness steps of the leaf green, darkest first, for the parts of one balancer. */
-const PARTS = ["#1F5C4A", "#4F8A73", "#8DB8A4", "#C3DACE", "#76827B"];
+const PARTS = ["#3F6E31", "#6F9F5E", "#8DB47C", "#C9DCBC", "#8A7B70"];
 const QC_TONE = { passed: "good", failed: "bad", hold: "warn", pending: "warn" } as const;
 
 /** One bar per purchase in a standard; the oldest, which FIFO issues first, in copper. */
@@ -35,13 +35,13 @@ function PurchaseBars({ g }: { g: StandardStock }) {
         return (
           <g key={r.lot.id}>
             <title>{`${r.lot.saleNo ?? r.lot.source} ${r.lot.broker ?? ""} ${r.lot.brokerLot ?? ""}, ${r.lot.garden ?? ""}: ${num(r.kg)} kg left at ${usd(r.lot.costPerKg, 2)} a kg, ${r.ageDays} days old`}</title>
-            <text x={labelW - 8} y={y + 15} textAnchor="end" fontSize="11" fill="#4A5650">
+            <text x={labelW - 8} y={y + 15} textAnchor="end" fontSize="11" fill="#5A4A40">
               {(r.lot.garden ?? r.lot.saleNo ?? "Lot").slice(0, 20)}
             </text>
             <rect x={labelW} y={y + 4} width={w} height={14} rx="3" fill={oldest ? OLDEST : LEAF} />
-            <text x={labelW + w + 6} y={y + 15} fontSize="11" fill="#1B2420">
+            <text x={labelW + w + 6} y={y + 15} fontSize="11" fill="#2A1E17">
               {num(r.kg)} kg
-              <tspan fill="#76827B">, {r.ageDays} d</tspan>
+              <tspan fill="#8A7B70">, {r.ageDays} d</tspan>
             </text>
           </g>
         );

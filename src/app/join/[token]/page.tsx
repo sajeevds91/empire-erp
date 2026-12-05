@@ -2,7 +2,7 @@ import Link from "next/link";
 import Script from "next/script";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
-import { LeafMark } from "@/app/_ui/nav";
+import { BrandLogo } from "@/app/_ui/nav";
 import { pendingCopy } from "@/domain/screening";
 import { getApplicationByToken } from "@/services/applications";
 
@@ -25,9 +25,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ to
   return (
     <main className="portal">
       <header className="row" style={{ gap: 12, marginBottom: 24 }}>
-        <LeafMark />
+        <BrandLogo width={96} />
         <div>
-          <strong>Empire Teas Kenya</strong>
+          <strong>Empire Kenya</strong>
           <p className="muted" style={{ margin: 0 }}>
             {a.company}
           </p>

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getDb, usingTemporaryDatabase } from "@/db/client";
 import { currentUser } from "@/lib/auth";
-import { LeafMark } from "@/app/_ui/nav";
+import { BrandLogo, LeafMark } from "@/app/_ui/nav";
 import { countUsers, ensureBootstrapAdmin } from "@/services/users";
 import { login } from "@/app/actions/auth";
 
@@ -20,7 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <aside className="login-art" aria-hidden="true">
         <div className="row" style={{ gap: 10 }}>
           <LeafMark />
-          <strong style={{ color: "#fff" }}>Empire Teas Kenya</strong>
+          <strong style={{ color: "#fff" }}>Empire Kenya</strong>
         </div>
         <div>
           <h1>Every kilo, from the Mombasa auction to the container.</h1>
@@ -33,6 +33,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <p className="small">Blending and export, Mombasa EPZ</p>
       </aside>
       <main className="login">
+        <BrandLogo width={150} />
         <h2>Sign in</h2>
         {sp.error && <div className="msg error">{sp.error}</div>}
         {usingTemporaryDatabase() && (

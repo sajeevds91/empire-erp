@@ -10,8 +10,8 @@ import { STATUS_LABELS, type OrderStatus } from "@/services/orders";
 
 export const metadata = { title: "Sales team" };
 
-const NOW = "#1F5C4A";
-const PREV = "#B9CFC4";
+const NOW = "#3F6E31";
+const PREV = "#BCD3AE";
 
 /** This month against last month as two thin bars, values labelled, change on the right. */
 function Pair({ label, now, prev, fmt }: { label: string; now: number; prev: number; fmt: (n: number) => string }) {

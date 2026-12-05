@@ -7,8 +7,8 @@ import { addDays, daysBetween } from "@/domain/dates";
  */
 
 /** Sequential leaf ramp, light to dark; index 0 is "nothing that day". */
-const RAMP = ["#E4EAE6", "#C6DDD1", "#8FB8A5", "#56907A", "#2B6A54", "#123A2F"];
-const LIQUOR = "#B8651B";
+const RAMP = ["#EBE7DF", "#C9DCBC", "#8DB47C", "#6F9F5E", "#4C7D3B", "#432717"];
+const LIQUOR = "#8A6A24";
 
 /** Darken a hex colour by a factor, for the block's two side faces. */
 function shade(hex: string, f: number) {
@@ -109,12 +109,12 @@ export function IsoCalendar({ days, unit, unitPlural, today, label }: { days: Ca
           );
         })}
         {DOW.map((d, r) => (r % 2 === 0 ? (
-          <text key={d} x={ox - r * dx - dx - 4} y={oy + r * dy + 3} textAnchor="end" fontSize="10" fill="#6B7770">
+          <text key={d} x={ox - r * dx - dx - 4} y={oy + r * dy + 3} textAnchor="end" fontSize="10" fill="#76675D">
             {d}
           </text>
         ) : null))}
         {months.map((m) => (
-          <text key={`${m.text}-${m.x}`} x={m.x} y={m.y} fontSize="10.5" fill="#4A5650">
+          <text key={`${m.text}-${m.x}`} x={m.x} y={m.y} fontSize="10.5" fill="#5A4A40">
             {m.text}
           </text>
         ))}

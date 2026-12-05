@@ -4,7 +4,7 @@ import "@fontsource-variable/public-sans";
 import "./globals.css";
 
 export const metadata: Metadata = { title: { default: "Empire Kenya ERP", template: "%s | Empire Kenya ERP" }, robots: { index: false, follow: false } };
-export const viewport: Viewport = { themeColor: "#173f34" };
+export const viewport: Viewport = { themeColor: "#3b2318" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -18,7 +18,7 @@ export function PortalChrome({ company, person, current, children, preview = fal
           <LeafMark size={28} />
           <span>
             <b>{company}</b>
-            <small>Customer portal, Empire Teas Kenya</small>
+            <small>Customer portal, Empire Kenya</small>
           </span>
         </div>
         <nav aria-label="Portal">

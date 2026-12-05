@@ -5,10 +5,11 @@ import { pathAllowed, roleHome } from "@/lib/role-paths";
 /**
  * Everything needs a signed-in staff user except the login page, the public
  * sign-up (/join), the customer portal (/portal, which checks its own portal
- * cookie on every page) and the agent API (which checks its own secret).
+ * cookie on every page), the agent API (which checks its own secret), and
+ * the logo and app icons, which every sign-in page and role needs.
  * Pages re-check the user against the database; this is the first gate.
  */
-const PUBLIC = [/^\/login$/, /^\/join$/, /^\/join\/[^/]+$/, /^\/portal$/, /^\/portal\/.+$/, /^\/api\/agent\//, /^\/api\/health$/];
+const PUBLIC = [/^\/login$/, /^\/join$/, /^\/join\/[^/]+$/, /^\/portal$/, /^\/portal\/.+$/, /^\/api\/agent\//, /^\/api\/health$/, /^\/brand\/[a-z0-9-]+\.(png|jpg)$/, /^\/(icon|apple-icon)\.png$/, /^\/manifest\.webmanifest$/];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

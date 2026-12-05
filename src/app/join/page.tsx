@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LeafMark } from "@/app/_ui/nav";
+import { BrandLogo, LeafMark } from "@/app/_ui/nav";
 import { applyAction } from "@/app/actions/portal";
 
 export const metadata = { title: "Open a buyer account", robots: { index: false } };
@@ -12,7 +12,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
       <aside className="login-art" aria-hidden="true">
         <div className="row" style={{ gap: 10 }}>
           <LeafMark />
-          <strong style={{ color: "#fff" }}>Empire Teas Kenya</strong>
+          <strong style={{ color: "#fff" }}>Empire Kenya</strong>
         </div>
         <div>
           <h1>Kenyan tea, blended to your standard and shipped by the container.</h1>
@@ -23,6 +23,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
         <p className="small">Blending and export, Mombasa EPZ</p>
       </aside>
       <main className="login join">
+        <BrandLogo width={150} />
         <h2>Open a buyer account</h2>
         {sp.error && <div className="msg error">{sp.error}</div>}
         <form action={applyAction}>

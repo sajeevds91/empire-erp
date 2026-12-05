@@ -8,15 +8,16 @@ export interface NavGroup {
   items: { href: string; label: string }[];
 }
 
-/** Leaf mark: a two-leaf bud, drawn once. */
+/** The Empire Kenya emblem, for small spaces beside the name. Decorative: the name is always written next to it. */
 export function LeafMark({ size = 30 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#B8651B" />
-      <path d="M16 26c0-7 1-12 7-17-1 7-3 11-7 17Z" fill="#F7EBDD" />
-      <path d="M15.5 26C11 21 9 16 10 10c4 4 6 9 5.5 16Z" fill="#F7EBDD" opacity=".75" />
-    </svg>
-  );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/brand/emblem.png" width={size} height={size} alt="" className="emblem" />;
+}
+
+/** The full Empire Kenya logo, emblem and wordmark, for sign-in pages and documents. */
+export function BrandLogo({ width = 180 }: { width?: number }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/brand/empire-kenya-logo.png" width={width} height={Math.round((width * 256) / 354)} alt="Empire Kenya" className="brand-logo" />;
 }
 
 function isActive(path: string, href: string) {
@@ -35,7 +36,7 @@ export function Shell({ groups, top, children, switcher, banner, home = "/" }: {
       <nav className="side" aria-label="Main">
         {switcher}
         <Link href={home} className="brandmark">
-          <LeafMark />
+          <LeafMark size={38} />
           <span>
             <b>Empire Kenya</b>
             <small>Tea blending and export</small>

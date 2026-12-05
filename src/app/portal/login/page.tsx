@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { LeafMark } from "@/app/_ui/nav";
+import { BrandLogo, LeafMark } from "@/app/_ui/nav";
 import { currentCustomer } from "@/lib/portal-auth";
 import { portalLoginAction } from "@/app/actions/portal";
 
@@ -14,7 +14,7 @@ export default async function PortalLogin({ searchParams }: { searchParams: Prom
       <aside className="login-art" aria-hidden="true">
         <div className="row" style={{ gap: 10 }}>
           <LeafMark />
-          <strong style={{ color: "#fff" }}>Empire Teas Kenya</strong>
+          <strong style={{ color: "#fff" }}>Empire Kenya</strong>
         </div>
         <div>
           <h1>Your containers, your stock and your next order, in one place.</h1>
@@ -23,6 +23,7 @@ export default async function PortalLogin({ searchParams }: { searchParams: Prom
         <p className="small">Customer portal</p>
       </aside>
       <main className="login">
+        <BrandLogo width={150} />
         <h2>Customer sign in</h2>
         {sp.error && <div className="msg error">{sp.error}</div>}
         <form action={portalLoginAction}>

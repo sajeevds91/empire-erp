@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth";
 import { fmt, fmtKg } from "@/app/_ui/flash";
 import { getOrder } from "@/services/orders";
+import { BrandLogo } from "@/app/_ui/nav";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string; piId: string }> }) {
   return { title: `Pro forma invoice ${(await params).piId}` };
@@ -17,7 +18,10 @@ export default async function PiPage({ params }: { params: Promise<{ id: string;
   return (
     <div className="card" style={{ maxWidth: 820 }}>
       <p className="noprint muted">Use your browser&apos;s print to save as PDF.</p>
-      <h1>Pro forma invoice {pi.piNo}</h1>
+      <div className="pi-head">
+        <BrandLogo width={120} />
+        <h1>Pro forma invoice {pi.piNo}</h1>
+      </div>
       <p><strong>Empire Kenya E.P.Z. Ltd</strong><br />Mombasa, Kenya</p>
       <p>To: <strong>{d.customer.name}</strong>{d.customer.country ? `, ${d.customer.country}` : ""}<br />
         Date: {pi.createdAt.toISOString().slice(0, 10)}<br />Order: {d.order.orderNo}<br />Terms: {d.order.incoterm} {d.order.destination}<br />Payment: {d.customer.paymentTerms}</p>
