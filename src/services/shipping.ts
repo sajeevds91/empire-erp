@@ -26,7 +26,7 @@ export const SHIPMENT_LABELS: Record<string, string> = { planned: "Planned", boo
 
 export async function createShipment(
   db: Db,
-  input: { containerSize: "20" | "40"; forwarderId?: number | null; destination?: string; cutoffOn?: string; etd?: string; eta?: string; vessel?: string },
+  input: { containerSize: "20" | "40" | "40HC"; forwarderId?: number | null; destination?: string; cutoffOn?: string; etd?: string; eta?: string; vessel?: string },
 ) {
   const shipmentNo = await nextNumber(db, "shipment");
   const [s] = await db
@@ -83,14 +83,14 @@ export async function recordDoc(db: Db, id: number, code: string, ref: string, b
   await db.update(shipments).set({ docs }).where(eq(shipments.id, id));
 }
 
-export async function setShipmentStatus(db: Db, id: number, next: "booked" | "loaded" | "arrived") {
+export async function setShipmentStatus(db: Db, id: number, next: "booked" | "loaded" | "arrived", today = todayIso()) {
   const s = await db.query.shipments.findFirst({ where: eq(shipments.id, id) });
   if (!s) throw new Error("Shipment not found.");
   const order: Record<string, string> = { booked: "planned", loaded: "booked", arrived: "shipped" };
   if (s.status !== order[next]) throw new Error(`A shipment moves to ${SHIPMENT_LABELS[next].toLowerCase()} from ${SHIPMENT_LABELS[order[next]].toLowerCase()}.`);
   if (next === "booked" && !s.vessel) throw new Error("Enter the vessel before booking.");
   if (next === "loaded" && !s.containerNo) throw new Error("Enter the container number before loading.");
-  await db.update(shipments).set({ status: next }).where(eq(shipments.id, id));
+  await db.update(shipments).set(next === "loaded" ? { status: next, loadedOn: today } : { status: next }).where(eq(shipments.id, id));
 }
 
 /**

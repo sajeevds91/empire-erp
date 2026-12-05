@@ -187,6 +187,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <th>Type</th>
                 <th>Net kg</th>
                 <th>Cost a pack</th>
+                <th>m³ a pack</th>
+                <th>Gross kg</th>
                 <th>Active</th>
                 <th className="n">Cost a kg</th>
                 <th></th>
@@ -217,6 +219,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     </td>
                     <td>
                       <input form={f} name="costPerUnit" defaultValue={p.costPerUnit} aria-label="Cost a pack" style={{ width: 80 }} />
+                    </td>
+                    <td>
+                      <input form={f} name="cbmPerUnit" defaultValue={p.cbmPerUnit} aria-label="Volume a pack in cubic metres" style={{ width: 76 }} />
+                    </td>
+                    <td>
+                      <input form={f} name="grossKg" defaultValue={p.grossKg ?? ""} aria-label="Gross kg a pack" style={{ width: 70 }} />
                     </td>
                     <td>
                       <input form={f} type="checkbox" name="active" defaultChecked={p.active} aria-label="Active" />
@@ -256,6 +264,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <label>
                 Cost a pack
                 <input name="costPerUnit" required style={{ width: 80 }} />
+              </label>
+              <label>
+                m³ a pack
+                <input name="cbmPerUnit" required style={{ width: 76 }} />
+              </label>
+              <label>
+                Gross kg
+                <input name="grossKg" style={{ width: 70 }} />
               </label>
               <input type="hidden" name="active" value="on" />
               <button>Add pack</button>

@@ -318,3 +318,19 @@ td.warn, .when.warn { color: var(--warn); font-weight: 600; }
   .flow { background: #fff; color: #000; border: 1px solid #000; }
 }
 input, select, textarea { max-width: 100%; }
+
+/* ---------- isometric calendar and container fill ---------- */
+.iso-cal { margin: 0; }
+.iso-cal svg { display: block; }
+.iso-block polygon { transition: filter .12s; }
+.iso-block:hover polygon { filter: brightness(1.12) saturate(1.1); }
+.iso-cal-foot { display: grid; gap: 10px; margin-top: 6px; }
+.iso-legend { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3); flex-wrap: wrap; }
+.iso-legend i { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
+.iso-legend .today-key { margin-left: 14px; display: inline-flex; gap: 6px; align-items: center; }
+.cfill { display: grid; gap: 12px; }
+.cfill-boxes { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.cfill-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 20px; margin: 0; }
+.cfill-facts dt { color: var(--ink-3); font-size: 12.5px; }
+.cfill-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.mt { margin-top: 16px; }

@@ -336,9 +336,13 @@ export async function savePackAction(fd: FormData) {
       productType: str(fd, "productType") === "teabag" ? "teabag" : "bulk",
       netKg: num(fd, "netKg") ?? 0,
       costPerUnit: num(fd, "costPerUnit") ?? 0,
+      cbmPerUnit: num(fd, "cbmPerUnit") ?? 0,
+      grossKg: num(fd, "grossKg") ?? null,
       active: fd.get("active") !== null,
     };
     if (!values.code || !values.name || values.netKg <= 0) throw new Error("A pack needs a code, a name and kg above 0.");
+    if (!(values.cbmPerUnit > 0)) throw new Error("Enter the pack's volume in m³, so container fill can be worked out.");
+    if (values.grossKg !== null && values.grossKg < values.netKg) throw new Error("Gross kg can't be less than net kg.");
     const id = num(fd, "id");
     if (id) await db.update(packSizes).set(values).where(eq(packSizes.id, id));
     else await db.insert(packSizes).values(values);

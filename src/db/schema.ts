@@ -151,6 +151,10 @@ export const packSizes = pgTable("pack_sizes", {
   productType: text("product_type").notNull(), // bulk | teabag
   netKg: kg("net_kg").notNull(),
   costPerUnit: money("cost_per_unit").notNull(),
+  /** Outer volume of one pack, for container fill. */
+  cbmPerUnit: numeric("cbm_per_unit", { precision: 10, scale: 4, mode: "number" }).notNull().default(0),
+  /** Net tea plus packaging, for container payload. */
+  grossKg: kg("gross_kg"),
   active: boolean("active").notNull().default(true),
 });
 
@@ -207,6 +211,25 @@ export const orders = pgTable("orders", {
   source: text("source").notNull().default("erp"),
   /** What the customer asked for, before sales prices it into order lines. */
   requestedItems: jsonb("requested_items").$type<RequestedItem[]>(),
+  /** The customer's own purchase order number, and the call-off contract it belongs to. */
+  customerPo: text("customer_po"),
+  customerPoId: integer("customer_po_id").references(() => customerPos.id),
+  createdAt: createdAt(),
+});
+
+/**
+ * A customer's purchase order for a number of containers, called off over
+ * months as separate orders and shipments (e.g. 120 x 20 ft of one blend).
+ */
+export const customerPos = pgTable("customer_pos", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").notNull().references(() => customers.id),
+  poNo: text("po_no").notNull(),
+  containerType: text("container_type").notNull().default("20"),
+  containers: integer("containers").notNull(),
+  blendId: integer("blend_id").references(() => blends.id),
+  pricePerKg: money("price_per_kg"),
+  notes: text("notes"),
   createdAt: createdAt(),
 });
 
@@ -451,7 +474,7 @@ export const shipments = pgTable("shipments", {
   id: serial("id").primaryKey(),
   shipmentNo: text("shipment_no").notNull().unique(),
   containerNo: text("container_no"),
-  containerSize: text("container_size").notNull().default("20"), // 20 | 40
+  containerSize: text("container_size").notNull().default("20"), // 20 | 40 | 40HC
   forwarderId: integer("forwarder_id").references(() => suppliers.id),
   vessel: text("vessel"),
   blNo: text("bl_no"),
@@ -464,6 +487,8 @@ export const shipments = pgTable("shipments", {
   /** Export documents recorded, keyed by document code. */
   docs: jsonb("docs").$type<Record<string, ShipmentDoc>>().notNull().default({}),
   shippedOn: date("shipped_on", { mode: "string" }),
+  /** The day the container was stuffed and sealed: "packed" on the containers calendar. */
+  loadedOn: date("loaded_on", { mode: "string" }),
   createdAt: createdAt(),
 });
 

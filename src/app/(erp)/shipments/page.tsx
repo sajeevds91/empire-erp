@@ -4,11 +4,13 @@ import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/session-token";
 import { Flash } from "@/app/_ui/flash";
 import { num, PageHead, Panel, Pill, SHIPMENT_TONE, shortDate, Stat, Table } from "@/app/_ui/ui";
-import { daysBetween, todayIso } from "@/domain/dates";
+import { addDays, daysBetween, todayIso } from "@/domain/dates";
 import { EXPORT_DOCS } from "@/domain/finance";
 import { listSuppliers } from "@/services/procurement";
 import { listShipments, ordersReadyToShip, SHIPMENT_LABELS } from "@/services/shipping";
 import { createShipmentAction } from "@/app/actions/v2";
+import { IsoCalendar } from "@/app/_ui/iso-calendar";
+import { containersPackedByDay } from "@/services/containers";
 
 export const metadata = { title: "Shipments" };
 
@@ -18,8 +20,13 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
   const db = await getDb();
   const today = todayIso();
   const [rows, forwarders, ready] = await Promise.all([listShipments(db), listSuppliers(db, "forwarder"), ordersReadyToShip(db)]);
+  const packed = await containersPackedByDay(db, addDays(today, -364), today);
   const open = rows.filter((r) => !["shipped", "arrived"].includes(r.shipment.status));
   const atSea = rows.filter((r) => r.shipment.status === "shipped");
+  // A year of history is too long a table: show live work and the last 60 days unless asked.
+  const showAll = sp.all === "1";
+  const recent = addDays(today, -60);
+  const shown = showAll ? rows : rows.filter((r) => r.shipment.status !== "arrived" || (r.shipment.eta ?? r.shipment.cutoffOn ?? today) >= recent);
   return (
     <>
       <PageHead title="Shipments" lede="Each container needs the five export documents recorded before it can be marked shipped. Marking it shipped moves the orders on and raises the invoices." />
@@ -30,6 +37,9 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
         <div className="panel"><Stat label="Documents missing" value={num(open.reduce((s, r) => s + r.missing.length, 0))} tone={open.some((r) => r.missing.length) ? "warn" : undefined} sub="Across open shipments" /></div>
         <div className="panel"><Stat label="Orders not on a shipment" value={num(ready.length)} sub="Allocated or further" /></div>
       </div>
+      <Panel title="Containers packed, last 52 weeks">
+        <IsoCalendar days={packed.map((p) => ({ day: p.day, value: p.containers, note: p.shipments.slice(0, 3).join(", ") }))} unit="container" unitPlural="containers" today={today} label="Containers packed per day" />
+      </Panel>
       <Table>
         <thead>
           <tr>
@@ -45,7 +55,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => {
+          {shown.map((r) => {
             const s = r.shipment;
             const left = s.cutoffOn ? daysBetween(today, s.cutoffOn) : null;
             const closed = ["shipped", "arrived"].includes(s.status);
@@ -81,6 +91,11 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
           })}
         </tbody>
       </Table>
+      {rows.length > shown.length && (
+        <p className="small muted" style={{ margin: "8px 0 16px" }}>
+          Showing {shown.length} of {rows.length} shipments: everything open, and arrivals in the last 60 days. <a href="/shipments?all=1">Show all shipments</a>
+        </p>
+      )}
       {can(u.role, "editShipping") && (
         <Panel title="New shipment">
           <form action={createShipmentAction} className="inline">
@@ -89,6 +104,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
               <select name="containerSize" defaultValue="40">
                 <option value="20">20 ft</option>
                 <option value="40">40 ft</option>
+                <option value="40HC">40 ft high cube</option>
               </select>
             </label>
             <label>

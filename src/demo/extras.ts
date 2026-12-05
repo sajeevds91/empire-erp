@@ -1,0 +1,184 @@
+import { and, asc, eq, inArray, isNull, like, lt } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { blends, customerPos, customers, invoices, orderEvents, orderLines, orders, packSizes, settings, shipmentOrders, shipments } from "@/db/schema";
+import { addDays, todayIso } from "@/domain/dates";
+import { round2 } from "@/domain/money";
+import { kenyaCompanyId } from "@/services/company";
+import { createInvoice, recordPayment } from "@/services/finance";
+import { nextNumber } from "@/services/settings";
+
+const BY = "demo data";
+
+/** Runs fn once per database, remembered under a settings key. */
+export async function once(db: Db, key: string, fn: () => Promise<void>) {
+  const k = `demo:${key}`;
+  const done = await db.query.settings.findFirst({ where: eq(settings.key, k) });
+  if (done) return false;
+  await fn();
+  await db.insert(settings).values({ key: k, value: { on: new Date().toISOString() } }).onConflictDoNothing();
+  return true;
+}
+
+/**
+ * Demo data for the features added after the first demo company: each part
+ * runs once, so an existing demo database gains them without a reset.
+ */
+export async function seedExtras(db: Db, today = todayIso()) {
+  const [any] = await db.select({ id: customers.id }).from(customers).limit(1);
+  if (!any) return;
+  await once(db, "loaded-backfill", () => backfillLoaded(db));
+  await once(db, "container-history", () => containerHistory(db, today));
+  await once(db, "history-settle", () => settleHistory(db, today));
+}
+
+/** Shipments loaded before the loaded date existed: a day before they sailed. */
+async function backfillLoaded(db: Db) {
+  const rows = await db
+    .select()
+    .from(shipments)
+    .where(and(isNull(shipments.loadedOn), inArray(shipments.status, ["loaded", "shipped", "arrived"])));
+  for (const s of rows) {
+    const on = s.shippedOn ? addDays(s.shippedOn, -1) : s.etd ? addDays(s.etd, -2) : todayIso();
+    await db.update(shipments).set({ loadedOn: on }).where(eq(shipments.id, s.id));
+  }
+}
+
+/** Deterministic 0..1 noise, so every demo database gets the same history. */
+const noise = (n: number) => {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+const LANES: Record<string, { port: string; transit: number; blend: string; pack: string; units: number; price: number; vessels: string[] }> = {
+  "DEMO-PK": { port: "Karachi", transit: 13, blend: "EK-STRONG", pack: "SACK-60", units: 280, price: 3.96, vessels: ["Maersk Demo Kilimanjaro", "ONE Demo Tsavo", "MSC Demo Rufiji"] },
+  "DEMO-EG": { port: "Alexandria", transit: 15, blend: "EK-PD-ECON", pack: "SACK-50", units: 330, price: 3.45, vessels: ["CMA CGM Demo Lamu", "MSC Demo Aurora"] },
+  "DEMO-UK": { port: "Felixstowe", transit: 32, blend: "EK-BOP-GOLD", pack: "SACK-50", units: 330, price: 4.38, vessels: ["MSC Demo Aurora", "Hapag Demo Malindi"] },
+  "DEMO-TR": { port: "Mersin", transit: 18, blend: "EK-BOP-GOLD", pack: "SACK-50", units: 330, price: 4.4, vessels: ["CMA CGM Demo Lamu"] },
+  "DEMO-AE": { port: "Jebel Ali", transit: 10, blend: "EK-TB-BREAKFAST", pack: "TB-100x2G", units: 480, price: 6.85, vessels: ["ONE Demo Tsavo", "Maersk Demo Kilimanjaro"] },
+  "DEMO-ZA": { port: "Durban", transit: 9, blend: "EK-STRONG", pack: "SACK-60", units: 280, price: 4.02, vessels: ["Safmarine Demo Amboseli"] },
+};
+
+/**
+ * A year of containers already packed and shipped: one order, one 20 ft
+ * container, one invoice each. Most belong to Indus Leaf Traders' 120-container
+ * contract, which the customer portal tracks as shipped, on the way and pending.
+ */
+async function containerHistory(db: Db, today: string) {
+  const companyId = await kenyaCompanyId(db);
+  const custs = await db.select().from(customers);
+  const byCode = new Map(custs.map((c) => [c.code, c]));
+  const indus = byCode.get("DEMO-PK");
+  if (!indus) return;
+  const strong = await db.query.blends.findFirst({ where: eq(blends.code, "EK-STRONG") });
+  // A weekly-container buyer needs a limit to match.
+  await db.update(customers).set({ creditLimit: 900000 }).where(eq(customers.id, indus.id));
+  const [po] = await db
+    .insert(customerPos)
+    .values({ customerId: indus.id, poNo: "ILT/PO/2026/014", containerType: "20", containers: 120, blendId: strong?.id ?? null, pricePerKg: 3.96, notes: "Annual contract, called off weekly to Karachi" })
+    .returning();
+  // Last year's contract, fully shipped; its size is set to what was called off.
+  const [oldPo] = await db
+    .insert(customerPos)
+    .values({ customerId: indus.id, poNo: "ILT/PO/2025/031", containerType: "20", containers: 0, blendId: strong?.id ?? null, pricePerKg: 3.82, notes: "Previous annual contract, completed" })
+    .returning();
+  let oldCount = 0;
+  // Open Indus orders are call-offs against the same contract.
+  await db.update(orders).set({ customerPoId: po.id, customerPo: po.poNo }).where(eq(orders.customerId, indus.id));
+
+  const others = ["DEMO-EG", "DEMO-UK", "DEMO-TR", "DEMO-AE", "DEMO-ZA"].filter((c) => byCode.has(c));
+  const packs = new Map((await db.select().from(packSizes)).map((p) => [p.code, p]));
+  const blendRows = new Map((await db.select().from(blends)).map((b) => [b.code, b]));
+
+  let k = 0;
+  for (let d = -364; d <= -2; d++) {
+    const day = addDays(today, d);
+    const dow = new Date(`${day}T00:00:00Z`).getUTCDay();
+    if (dow === 0) continue; // the yard is closed on Sundays
+    const r = noise(d + 400);
+    // Busier mid-week, quieter on Saturdays; roughly 0.8 containers a working day.
+    const n = dow === 6 ? (r > 0.8 ? 1 : 0) : r > 0.93 ? 3 : r > 0.7 ? 2 : r > 0.35 ? 1 : 0;
+    for (let i = 0; i < n; i++) {
+      k++;
+      const code = noise(k * 7.3) < 0.55 ? "DEMO-PK" : others[Math.floor(noise(k * 3.1) * others.length)];
+      const contract = d < -182 ? oldPo : po;
+      if (code === "DEMO-PK" && contract === oldPo) oldCount++;
+      const c = byCode.get(code)!;
+      const lane = LANES[code];
+      const blend = blendRows.get(lane.blend) ?? strong!;
+      const pack = packs.get(lane.pack)!;
+      const etd = addDays(day, 2);
+      const eta = addDays(etd, lane.transit);
+      const arrived = eta < today;
+      const year = Number(day.slice(0, 4));
+      const kg = round2(lane.units * pack.netKg);
+      const [o] = await db
+        .insert(orders)
+        .values({
+          companyId,
+          orderNo: await nextNumber(db, "order", year),
+          customerId: c.id,
+          incoterm: "FOB",
+          destination: lane.port,
+          currency: c.currency,
+          status: arrived ? "closed" : "shipped",
+          shipBy: etd,
+          coordinator: "Logistics desk",
+          customerPoId: code === "DEMO-PK" ? contract.id : null,
+          customerPo: code === "DEMO-PK" ? contract.poNo : `${code.slice(5)}-${year}-${String(k).padStart(3, "0")}`,
+          createdAt: new Date(`${addDays(day, -21)}T08:00:00Z`),
+        })
+        .returning();
+      await db.insert(orderLines).values({ orderId: o.id, blendId: blend.id, packSizeId: pack.id, units: lane.units, kg, pricePerKg: lane.price });
+      await db.insert(orderEvents).values([
+        { orderId: o.id, kind: "status", message: "Enquiry created", by: BY, createdAt: new Date(`${addDays(day, -21)}T08:00:00Z`) },
+        { orderId: o.id, kind: "status", message: "Status: Packed", by: BY, createdAt: new Date(`${day}T15:00:00Z`) },
+        { orderId: o.id, kind: "status", message: "Status: Shipped", by: BY, createdAt: new Date(`${etd}T09:00:00Z`) },
+      ]);
+      const [s] = await db
+        .insert(shipments)
+        .values({
+          shipmentNo: await nextNumber(db, "shipment", year),
+          containerNo: `${["MSDU", "MRKU", "CMAU", "ONEU", "HLBU"][k % 5]} ${String(300000 + k * 977).slice(0, 6)}-${k % 10}`,
+          containerSize: "20",
+          vessel: lane.vessels[k % lane.vessels.length],
+          blNo: `BL-DEMO-${String(1000 + k)}`,
+          destination: lane.port,
+          cutoffOn: addDays(day, 1),
+          etd,
+          eta,
+          status: arrived ? "arrived" : "shipped",
+          docs: {},
+          shippedOn: etd,
+          loadedOn: day,
+        })
+        .returning();
+      await db.insert(shipmentOrders).values({ shipmentId: s.id, orderId: o.id });
+      const value = round2(kg * lane.price);
+      const inv = await createInvoice(db, { customerId: c.id, orderId: o.id, shipmentId: s.id, issuedOn: etd, amount: value, currency: c.currency, etimsRef: `KRA-ETIMS-DEMO-H${k}` });
+      // Paid about two weeks after sailing; the last three weeks are still open.
+      if (etd < addDays(today, -21)) {
+        const paidOn = addDays(etd, 10 + Math.floor(noise(k + 9) * 8));
+        await recordPayment(db, { invoiceId: inv.id, amount: inv.amount, method: "bank", ref: `SWIFT-DEMO-H${k}`, paidOn: paidOn < today ? paidOn : today, by: BY });
+      }
+    }
+  }
+  await db.update(customerPos).set({ containers: oldCount }).where(eq(customerPos.id, oldPo.id));
+}
+
+/**
+ * Customers pay their history invoices a few days either side of the due date;
+ * two stay late so the ageing view has something to show.
+ */
+async function settleHistory(db: Db, today: string) {
+  const late = await db
+    .select()
+    .from(invoices)
+    .where(and(like(invoices.etimsRef, "KRA-ETIMS-DEMO-H%"), eq(invoices.status, "open"), lt(invoices.dueOn, addDays(today, -3))))
+    .orderBy(asc(invoices.dueOn));
+  const keepLate = new Set(late.slice(-2).map((i) => i.id));
+  for (const inv of late) {
+    if (keepLate.has(inv.id)) continue;
+    const paidOn = addDays(inv.dueOn, Math.floor(noise(inv.id * 1.7) * 4));
+    await recordPayment(db, { invoiceId: inv.id, amount: round2(inv.amount - inv.paid), method: "bank", ref: `SWIFT-DEMO-S${inv.id}`, paidOn: paidOn < today ? paidOn : today, by: BY });
+  }
+}

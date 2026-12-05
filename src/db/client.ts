@@ -43,7 +43,9 @@ async function open(): Promise<Db> {
 async function withDemo(db: Db): Promise<Db> {
   if (process.env.SEED_DEMO === "1" || usingTemporaryDatabase()) {
     const { seedDemo } = await import("@/demo/seed");
+    const { seedExtras } = await import("@/demo/extras");
     await seedDemo(db);
+    await seedExtras(db);
   }
   return db;
 }

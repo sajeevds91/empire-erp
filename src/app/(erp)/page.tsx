@@ -11,6 +11,8 @@ import { companyDashboard } from "@/services/dashboard";
 import { listFollowUps } from "@/services/follow-ups";
 import { STATUS_LABELS, type OrderStatus } from "@/services/orders";
 import { SHIPMENT_LABELS } from "@/services/shipping";
+import { IsoCalendar } from "@/app/_ui/iso-calendar";
+import { containersPackedByDay } from "@/services/containers";
 
 export const metadata = { title: "Dashboard" };
 
@@ -25,6 +27,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const directors = can(u.role, "viewDirectors");
   const [d, due] = await Promise.all([companyDashboard(db, { withPnl: directors }), listFollowUps(db, { dueBefore: new Date() })]);
   const today = d.today;
+  const packed = await containersPackedByDay(db, addDays(today, -181), today);
 
   const blocked = d.production.load.reduce((s, m) => s + m.blocked, 0);
   const lateJobs = d.production.load.reduce((s, m) => s + m.late, 0);
@@ -84,6 +87,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       )}
 
       <div className="dash">
+        <Panel className="s12" title="Containers packed, last 26 weeks" more={{ href: "/shipments", label: "Shipments" }}>
+          <IsoCalendar days={packed.map((p) => ({ day: p.day, value: p.containers, note: p.shipments.slice(0, 3).join(", ") }))} unit="container" unitPlural="containers" today={today} label="Containers packed per day" />
+        </Panel>
+
         <Panel className="s4" title="Stock" more={{ href: "/lots", label: "Auction and stock" }}>
           <div className="stats" style={{ marginBottom: 14 }}>
             <Stat label="Value at FIFO cost" value={usd(d.stock.value)} />

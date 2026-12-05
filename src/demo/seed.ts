@@ -245,7 +245,7 @@ export async function seedDemo(db: Db, today = todayIso()) {
   await finish(o15);
   await updateShipment(db, shp1.id, { containerNo: "MSDU 104221-7", blNo: "BL-DEMO-0411" });
   await setShipmentStatus(db, shp1.id, "booked");
-  await setShipmentStatus(db, shp1.id, "loaded");
+  await setShipmentStatus(db, shp1.id, "loaded", T(-41));
   await docs(shp1.id, [], T(-41));
   const [inv15] = await markShipped(db, shp1.id, BY, T(-40));
   await setShipmentStatus(db, shp1.id, "arrived");
@@ -261,7 +261,7 @@ export async function seedDemo(db: Db, today = todayIso()) {
   }
   await updateShipment(db, shp2.id, { containerNo: "MRKU 558190-3", blNo: "BL-DEMO-0587" });
   await setShipmentStatus(db, shp2.id, "booked");
-  await setShipmentStatus(db, shp2.id, "loaded");
+  await setShipmentStatus(db, shp2.id, "loaded", T(-13));
   await docs(shp2.id, [], T(-13));
   const [inv13, inv14] = await markShipped(db, shp2.id, BY, T(-12));
 
@@ -275,7 +275,7 @@ export async function seedDemo(db: Db, today = todayIso()) {
   }
   await updateShipment(db, shp3.id, { containerNo: "CMAU 220877-1" });
   await setShipmentStatus(db, shp3.id, "booked");
-  await setShipmentStatus(db, shp3.id, "loaded");
+  await setShipmentStatus(db, shp3.id, "loaded", today);
   await docs(shp3.id, ["phytosanitary"]);
 
   // In production: one bulk order running for the Karachi box, one tea bag order running late.

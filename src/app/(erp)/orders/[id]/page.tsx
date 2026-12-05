@@ -23,6 +23,8 @@ import {
   statusAction,
 } from "@/app/actions/erp";
 import { planProductionAction } from "@/app/actions/v2";
+import { ContainerFill } from "@/app/_ui/container-fill";
+import { orderFill } from "@/services/containers";
 
 const FLOW: OrderStatus[] = ["enquiry", "confirmed", "pi_issued", "allocated", "in_production", "packed", "shipped", "closed"];
 
@@ -56,6 +58,7 @@ export default async function OrderPage({
     can(u.role, "viewFinance") ? db.select().from(invoices).where(eq(invoices.orderId, o.id)) : Promise.resolve([]),
   ]);
   const orderFus = fus.filter((f) => f.f.orderId === o.id);
+  const fill = d.lines.length ? await orderFill(db, o.id) : null;
   const showCost = can(u.role, "issuePi") || u.role === "director";
   const back = `/orders/${o.id}`;
   const canPlan = status === "allocated" && can(u.role, "editProduction") && shops.length < d.lines.length;
@@ -149,6 +152,11 @@ export default async function OrderPage({
           </tr>
         </tbody>
       </Table>
+      {fill && (
+        <Panel title={`Container fill, ${fill.type} ft`} className="mt">
+          <ContainerFill fill={fill} type={fill.type} />
+        </Panel>
+      )}
 
       {editableLines && (
         <Panel title="Add a line">
