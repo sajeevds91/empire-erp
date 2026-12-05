@@ -1,0 +1,47 @@
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglite";
+import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
+import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
+import { migrate as migratePg } from "drizzle-orm/postgres-js/migrator";
+import postgres from "postgres";
+import * as schema from "./schema";
+
+/**
+ * One database type for the whole app. With DATABASE_URL set the app talks to
+ * Postgres; without it, it runs an embedded Postgres (PGlite) stored in ./data,
+ * so the ERP can be tried with no database server at all.
+ */
+export type Db = PgliteDatabase<typeof schema>;
+
+const MIGRATIONS = path.join(process.cwd(), "drizzle");
+
+async function open(): Promise<Db> {
+  const url = process.env.DATABASE_URL;
+  if (url) {
+    const sql = postgres(url, { max: 5 });
+    const db = drizzlePg(sql, { schema });
+    await migratePg(db, { migrationsFolder: MIGRATIONS });
+    return db as unknown as Db;
+  }
+  const dir = process.env.PGLITE_DIR ?? path.join(process.cwd(), "data", "pglite");
+  const client = new PGlite(dir);
+  const db = drizzlePglite(client, { schema });
+  await migratePglite(db, { migrationsFolder: MIGRATIONS });
+  return db;
+}
+
+const g = globalThis as unknown as { __empireDb?: Promise<Db> };
+
+/** Shared connection, opened and migrated once per process. */
+export function getDb(): Promise<Db> {
+  g.__empireDb ??= open();
+  return g.__empireDb;
+}
+
+/** A fresh in-memory database, migrated: used by tests and the demo seed. */
+export async function memoryDb(): Promise<Db> {
+  const db = drizzlePglite(new PGlite(), { schema });
+  await migratePglite(db, { migrationsFolder: MIGRATIONS });
+  return db;
+}

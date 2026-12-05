@@ -1,0 +1,80 @@
+{
+  "_readme": "Webhook tools for the ElevenLabs agent. Replace https://YOUR-ERP with the ERP's public address. Store AGENT_SECRET as a secret in ElevenLabs and send it in the x-agent-secret header on every tool.",
+  "tools": [
+    {
+      "name": "get_catalog",
+      "description": "List the approved blends and pack sizes the customer can order. Call before taking an order.",
+      "method": "POST",
+      "url": "https://YOUR-ERP/api/agent/catalog",
+      "headers": { "x-agent-secret": "{{secret:AGENT_SECRET}}" },
+      "body": {}
+    },
+    {
+      "name": "get_customer",
+      "description": "Get the customer's name, open orders and follow-ups that are due. Call at the start of every conversation.",
+      "method": "POST",
+      "url": "https://YOUR-ERP/api/agent/customer",
+      "headers": { "x-agent-secret": "{{secret:AGENT_SECRET}}" },
+      "body": {
+        "customer_token": { "type": "string", "description": "The customer's link secret, from {{customer_token}}" },
+        "caller_phone": { "type": "string", "description": "Caller's phone number on phone calls, from {{system__caller_id}}" }
+      }
+    },
+    {
+      "name": "place_order",
+      "description": "Place the order the customer confirmed. Only after reading it back and getting a yes.",
+      "method": "POST",
+      "url": "https://YOUR-ERP/api/agent/place-order",
+      "headers": { "x-agent-secret": "{{secret:AGENT_SECRET}}" },
+      "body": {
+        "customer_token": { "type": "string" },
+        "caller_phone": { "type": "string" },
+        "items": {
+          "type": "array",
+          "description": "One entry per blend",
+          "items": {
+            "blend_code": { "type": "string", "description": "Blend code from get_catalog" },
+            "pack_code": { "type": "string", "description": "Pack code from get_catalog" },
+            "units": { "type": "number", "description": "Number of packs" },
+            "kg": { "type": "number", "description": "Kg, if the customer gave kg instead of packs" },
+            "target_price_per_kg": { "type": "number", "description": "Price per kg the customer stated, if any" },
+            "note": { "type": "string" }
+          }
+        },
+        "incoterm": { "type": "string", "enum": ["EXW", "FOB", "CFR", "CIF"] },
+        "destination": { "type": "string", "description": "Port or city of destination" },
+        "ship_by": { "type": "string", "description": "Latest ship date, YYYY-MM-DD" },
+        "notes": { "type": "string" }
+      }
+    },
+    {
+      "name": "get_order_status",
+      "description": "Status of one of the customer's orders by order number, e.g. EKL-SO-2026-0012.",
+      "method": "POST",
+      "url": "https://YOUR-ERP/api/agent/order-status",
+      "headers": { "x-agent-secret": "{{secret:AGENT_SECRET}}" },
+      "body": {
+        "customer_token": { "type": "string" },
+        "caller_phone": { "type": "string" },
+        "order_no": { "type": "string" }
+      }
+    },
+    {
+      "name": "log_follow_up",
+      "description": "Record what the customer said about a follow-up and book the next contact. Set needs_person when sales must step in.",
+      "method": "POST",
+      "url": "https://YOUR-ERP/api/agent/log-follow-up",
+      "headers": { "x-agent-secret": "{{secret:AGENT_SECRET}}" },
+      "body": {
+        "customer_token": { "type": "string" },
+        "caller_phone": { "type": "string" },
+        "follow_up_id": { "type": "number", "description": "Id from get_customer's openFollowUps, if this answers one" },
+        "order_no": { "type": "string" },
+        "outcome": { "type": "string", "description": "What the customer said, in one or two sentences" },
+        "next_in_days": { "type": "number", "description": "Days until the next contact, if one is needed" },
+        "next_reason": { "type": "string" },
+        "needs_person": { "type": "boolean" }
+      }
+    }
+  ]
+}
