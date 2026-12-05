@@ -174,3 +174,18 @@ export async function qualityOverview(db: Db, today: string) {
   const recent = await db.select().from(qcRecords).orderBy(desc(qcRecords.createdAt), desc(qcRecords.id)).limit(12);
   return { limitPct: moistureMaxPct, intakeQueue, held, checksDue, moisture, recent };
 }
+
+/** The packed jobs, of those given, whose latest pre-shipment check clears them to load under today's limit. */
+export async function clearedJobs(db: Db, shopOrderIds: number[]): Promise<Set<number>> {
+  if (!shopOrderIds.length) return new Set();
+  const { moistureMaxPct } = await getSetting(db, "quality");
+  const latest = await latestPreShipment(db, shopOrderIds);
+  return new Set(shopOrderIds.filter((id) => latest.has(id) && blockerFor("", latest.get(id), moistureMaxPct) === null));
+}
+
+/** The stored file for one of a customer's own pre-shipment photos, or null if it isn't theirs, didn't pass, or doesn't exist. */
+export async function customerPhotoKey(db: Db, customerId: number, checkId: number, kind: string): Promise<string | null> {
+  if (!["cup", "infused", "dry"].includes(kind)) return null;
+  const p = (await preShipmentPhotos(db, customerId)).find((x) => x.checkId === checkId);
+  return p?.photos[kind as keyof QcPhotos] ?? null;
+}

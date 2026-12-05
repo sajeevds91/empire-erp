@@ -62,9 +62,18 @@ export interface MapShip {
   status: string;
 }
 
-/** Ports, sea lanes and each container at sea. The selected one is the copper marker. */
-export function WorldMap({ ships, ports, selected, label }: { ships: MapShip[]; ports: string[]; selected?: string | null; label: string }) {
-  const shown = [...new Set(ports)].map((p) => ROUTES[p]).filter(Boolean);
+export interface MapVoyage {
+  /** Lanes between each pair of calls, in order. */
+  lanes: LatLon[][];
+  /** The lane the vessel is on now, if it is between ports. */
+  current: number | null;
+  calls: { port: string; coords: LatLon; mine: boolean }[];
+}
+
+/** Ports, sea lanes and each container at sea. The selected one is the copper marker; with a voyage, its calls and the leg it is on now. */
+export function WorldMap({ ships, ports, selected, label, voyage }: { ships: MapShip[]; ports: string[]; selected?: string | null; label: string; voyage?: MapVoyage | null }) {
+  const callPorts = new Set(voyage?.calls.map((c) => c.port) ?? []);
+  const shown = [...new Set(ports)].map((p) => ROUTES[p]).filter((r) => r && !callPorts.has(r.port));
   const order = [...ships].sort((a, b) => (a.shipmentNo === selected ? 1 : 0) - (b.shipmentNo === selected ? 1 : 0));
   return (
     <svg className="world-map" viewBox={`0 0 ${W * K} ${H * K}`} role="img" aria-label={label}>
@@ -91,6 +100,9 @@ export function WorldMap({ ships, ports, selected, label }: { ships: MapShip[]; 
         {shown.map((r) => (
           <path key={r.port} d={line(r.waypoints)} className="lane" />
         ))}
+        {voyage?.lanes.map((l, i) => (
+          <path key={`v${i}`} d={line(l)} className={i === voyage.current ? "vlane now" : i < (voyage.current ?? -1) ? "vlane done" : "vlane"} />
+        ))}
         <g className="port home">
           <circle cx={x(MOMBASA[1])} cy={y(MOMBASA[0])} r="5" />
           <text x={x(MOMBASA[1]) - 10} y={y(MOMBASA[0]) + 4} textAnchor="end">
@@ -108,6 +120,16 @@ export function WorldMap({ ships, ports, selected, label }: { ships: MapShip[]; 
             </g>
           );
         })}
+        {voyage?.calls
+          .filter((c) => c.port !== "Mombasa")
+          .map((c) => (
+            <g key={`c${c.port}`} className={`port call${c.mine ? " mine" : ""}`}>
+              <circle cx={x(c.coords[1])} cy={y(c.coords[0])} r={c.mine ? 5 : 3.5} />
+              <text x={x(c.coords[1]) + 8} y={y(c.coords[0]) + (c.port === "Jebel Ali" ? -6 : 4)} textAnchor="start">
+                {c.port}
+              </text>
+            </g>
+          ))}
         {order.map((s) => {
           const sel = s.shipmentNo === selected;
           const cx = x(s.lon);

@@ -75,3 +75,28 @@ export function routeFor(destination: string | null | undefined): Route | null {
   const d = destination.toLowerCase();
   return Object.values(ROUTES).find((r) => d.includes(r.port.toLowerCase())) ?? null;
 }
+
+/** Ports on the usual rotation that aren't destinations of their own. */
+export const CALL_PORTS: Record<string, LatLon> = { Mombasa: MOMBASA, Salalah: [16.94, 54.0] };
+
+/** Sea lanes between consecutive calls on the rotation, keyed "From>To". */
+export const ROTATION_LEGS: Record<string, LatLon[]> = {
+  "Mombasa>Salalah": [MOMBASA, [-1.5, 44], [4, 50.5], [11.8, 53.5], [16.94, 54.0]],
+  "Salalah>Jebel Ali": [[16.94, 54.0], [18, 58.5], [22.6, 60.2], [25.6, 57.2], [26.4, 56.4], [25.0, 55.06]],
+  "Jebel Ali>Karachi": [[25.0, 55.06], [26.4, 56.4], [25.4, 57.6], [24.6, 62], [24.6, 66.8], [24.8, 66.97]],
+};
+
+/** Where a port is, for the rotation calls and the destinations alike. */
+export function portCoords(port: string): LatLon | null {
+  return CALL_PORTS[port] ?? routeFor(port)?.coords ?? null;
+}
+
+/** The lane from one call to the next: the rotation's own, or the direct route out of Mombasa. */
+export function legLane(from: string, to: string): LatLon[] {
+  const own = ROTATION_LEGS[`${from}>${to}`];
+  if (own) return own;
+  if (from === "Mombasa") return routeFor(to)?.waypoints ?? [];
+  const a = portCoords(from);
+  const b = portCoords(to);
+  return a && b ? [a, b] : [];
+}

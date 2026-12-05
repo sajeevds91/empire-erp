@@ -1,13 +1,16 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { customerPos, customers, invoices, orderLines, orders, shipmentOrders, shipments, suppliers } from "@/db/schema";
+import { blends, customerPos, customers, invoices, orderLines, orders, productionLogs, shipmentOrders, shipments, shopOrders, suppliers } from "@/db/schema";
 import { CONTAINER_TYPES, type ContainerCode } from "@/domain/containers";
 import { addDays, monthOf } from "@/domain/dates";
 import { stockRunDown } from "@/domain/stock-rundown";
 import type { TrackingProvider } from "@/integrations/tracking";
+import { sampleSailing, voyageToday, type SailingProvider, type Voyage } from "@/integrations/sailing";
 import { agentCatalog } from "./agent";
 import { kenyaCompanyId } from "./company";
 import { createOrder } from "./orders";
+import { clearedJobs } from "./quality";
+import { orderStage, type Stage } from "@/domain/order-progress";
 
 /*
  * What a signed-in buyer sees on the customer portal. Every function takes
@@ -124,10 +127,11 @@ export interface PortalShipment {
   orders: string[];
   kg: number;
   position: { lat: number; lon: number; pct: number };
+  voyage: Voyage | null;
 }
 
 /** Shipments still on the move, plus those that arrived in the last 30 days. */
-export async function portalShipments(db: Db, customerId: number, provider: TrackingProvider, today: string): Promise<PortalShipment[]> {
+export async function portalShipments(db: Db, customerId: number, provider: TrackingProvider, today: string, sailing: SailingProvider = sampleSailing): Promise<PortalShipment[]> {
   const ships = (await customerShipments(db, customerId)).filter((x) => x.s.status !== "arrived" || (x.s.eta ?? "") >= addDays(today, -30));
   const lineIds = [...new Set(ships.map((x) => x.s.forwarderId).filter((x): x is number => !!x))];
   const lines = lineIds.length ? await db.select({ id: suppliers.id, name: suppliers.name }).from(suppliers).where(inArray(suppliers.id, lineIds)) : [];
@@ -145,7 +149,10 @@ export async function portalShipments(db: Db, customerId: number, provider: Trac
       orders: x.orders,
       kg: Math.round(x.kg),
       position: provider.position(x.s, today),
+      voyage: voyageToday(sailing, { shipmentNo: x.s.shipmentNo, vessel: x.s.vessel, etd: x.s.etd, eta: x.s.eta, destination: x.s.destination, status: x.s.status }, today),
     }))
+    // The schedule knows the vessel's calls, so it places the ship better than the straight run to port.
+    .map((p) => (p.voyage && p.status === "shipped" ? { ...p, position: { ...p.position, lat: p.voyage.at.lat, lon: p.voyage.at.lon } } : p))
     // On the way first, soonest due at the top; then the recent arrivals, latest first.
     .sort((a, b) => {
       const ar = a.status === "arrived" ? 1 : 0;
@@ -198,4 +205,53 @@ export async function placePortalEnquiry(db: Db, customerId: number, lines: Port
     by,
   });
   return { orderId: o.id, orderNo: o.orderNo };
+}
+
+export interface PortalOrderProgress {
+  orderId: number;
+  orderNo: string;
+  poNo: string | null;
+  kg: number;
+  blends: string[];
+  shipBy: string | null;
+  stage: Stage;
+  shipmentNo: string | null;
+}
+
+/** The customer's open orders, from confirmation until they sail, each with the step it has reached. */
+export async function portalOrderProgress(db: Db, customerId: number): Promise<PortalOrderProgress[]> {
+  const open = await db
+    .select({ o: orders, poNo: customerPos.poNo })
+    .from(orders)
+    .leftJoin(customerPos, eq(orders.customerPoId, customerPos.id))
+    .where(and(eq(orders.customerId, customerId), inArray(orders.status, ["confirmed", "pi_issued", "allocated", "in_production", "packed"])))
+    .orderBy(orders.id);
+  if (!open.length) return [];
+  const ids = open.map((r) => r.o.id);
+  const jobs = await db.select({ so: shopOrders, blend: blends.name }).from(shopOrders).innerJoin(blends, eq(shopOrders.blendId, blends.id)).where(inArray(shopOrders.orderId, ids));
+  const jobIds = jobs.map((j) => j.so.id);
+  const logs = jobIds.length ? await db.select({ id: productionLogs.shopOrderId, kg: productionLogs.kgDone }).from(productionLogs).where(inArray(productionLogs.shopOrderId, jobIds)) : [];
+  const logged = new Map<number, number>();
+  for (const l of logs) logged.set(l.id, (logged.get(l.id) ?? 0) + l.kg);
+  const cleared = await clearedJobs(db, jobs.filter((j) => j.so.status === "done").map((j) => j.so.id));
+  const ships = await db
+    .select({ orderId: shipmentOrders.orderId, no: shipments.shipmentNo, status: shipments.status })
+    .from(shipmentOrders)
+    .innerJoin(shipments, eq(shipmentOrders.shipmentId, shipments.id))
+    .where(inArray(shipmentOrders.orderId, ids));
+  const lines = await db.select({ orderId: orderLines.orderId, kg: orderLines.kg }).from(orderLines).where(inArray(orderLines.orderId, ids));
+  return open.map(({ o, poNo }) => {
+    const mine = jobs.filter((j) => j.so.orderId === o.id);
+    const ship = ships.find((s) => s.orderId === o.id) ?? null;
+    return {
+      orderId: o.id,
+      orderNo: o.orderNo,
+      poNo,
+      kg: Math.round(lines.filter((l) => l.orderId === o.id).reduce((s, l) => s + l.kg, 0)),
+      blends: [...new Set(mine.map((j) => j.blend))],
+      shipBy: mine.map((j) => j.so.cargoCutoffOn).sort()[0] ?? null,
+      stage: orderStage({ jobs: mine.map((j) => ({ status: j.so.status, kgDone: (logged.get(j.so.id) ?? 0) + (j.so.kgOut ?? 0), cleared: cleared.has(j.so.id) })), shipmentStatus: ship?.status ?? null }),
+      shipmentNo: ship?.no ?? null,
+    };
+  });
 }
