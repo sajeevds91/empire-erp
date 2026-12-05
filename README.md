@@ -22,7 +22,7 @@ Everyone signs in with email and password. Passwords are stored as scrypt hashes
 - Directors add users under **Settings**. The ERP makes a one-time password, shown once, that the user changes at first sign-in.
 - Roles: `director` (everything, including P&L, finance, payroll, settings, users and PI overrides), `sales` (customers, leads, orders, PIs, blends), `coordinator` (orders, stock allocation, auction import, production, purchasing, shipping, staff list and muster), `taster` (approve blends, QC), `warehouse` (auction import, QC, allocation, production, purchasing, muster).
 
-`SESSION_SECRET` (32+ random characters) is required in production.
+`SESSION_SECRET` (32+ random characters) is required for `next start` and on Vercel; without it sign-in fails. Make one with `openssl rand -hex 32` and put it in `.env.local`. The sign-in cookie is Secure only over https, so http://localhost and LAN addresses work; `COOKIE_SECURE=1` or `0` overrides.
 
 ## What it does
 

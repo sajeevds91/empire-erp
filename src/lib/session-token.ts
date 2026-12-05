@@ -100,3 +100,18 @@ export type Permission = keyof typeof PERMISSIONS;
 export function can(role: Role | undefined, perm: Permission): boolean {
   return !!role && (PERMISSIONS[perm] as readonly Role[]).includes(role);
 }
+
+/**
+ * Whether the sign-in cookie gets the Secure flag. Browsers drop a Secure
+ * cookie sent over plain http (Safari even on localhost), so it follows the
+ * request: https (directly or behind a proxy) gets Secure, http does not.
+ * COOKIE_SECURE=1/0 overrides; on Vercel it is always Secure.
+ */
+export function cookieSecure(opts: { forwardedProto?: string | null; override?: string; onVercel?: boolean }): boolean {
+  const o = opts.override?.trim().toLowerCase();
+  if (o === "1" || o === "true") return true;
+  if (o === "0" || o === "false") return false;
+  if (opts.onVercel) return true;
+  const proto = opts.forwardedProto?.split(",")[0]?.trim().toLowerCase();
+  return proto === "https";
+}

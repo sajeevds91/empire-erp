@@ -1,8 +1,8 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { getUser, type PublicUser } from "@/services/users";
-import { can, SESSION_COOKIE, SESSION_HOURS, signSession, verifySession, type Permission, type Role } from "./session-token";
+import { can, cookieSecure, SESSION_COOKIE, SESSION_HOURS, signSession, verifySession, type Permission, type Role } from "./session-token";
 
 export interface CurrentUser extends PublicUser {
   role: Role;
@@ -37,10 +37,11 @@ export async function requireSignedIn(): Promise<CurrentUser> {
 export async function startSession(u: PublicUser) {
   const token = await signSession({ uid: u.id, role: u.role as Role, name: u.name, v: u.sessionVersion });
   const jar = await cookies();
+  const h = await headers();
   jar.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure({ forwardedProto: h.get("x-forwarded-proto"), override: process.env.COOKIE_SECURE, onVercel: !!process.env.VERCEL }),
     path: "/",
     maxAge: SESSION_HOURS * 3600,
   });
