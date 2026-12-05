@@ -36,6 +36,13 @@
       "when": 1796485139423,
       "tag": "0004_production_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796485608021,
+      "tag": "0005_blend_balances",
+      "breakpoints": true
     }
   ]
 }

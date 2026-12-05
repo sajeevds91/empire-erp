@@ -669,3 +669,30 @@ export const complianceItems = pgTable(
   },
   (t) => [uniqueIndex("compliance_key").on(t.period, t.code)],
 );
+
+/**
+ * Blended tea kept back from an order (a "blend balancer") so the next run of
+ * the same blend can be matched to it. Its sources say which purchases it holds.
+ */
+export const blendBalances = pgTable("blend_balances", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  blendId: integer("blend_id").notNull().references(() => blends.id),
+  orderId: integer("order_id").references(() => orders.id),
+  shipmentId: integer("shipment_id").references(() => shipments.id),
+  kg: kg("kg").notNull(),
+  remainingKg: kg("remaining_kg").notNull(),
+  costPerKg: money("cost_per_kg").notNull(),
+  location: text("location"),
+  notes: text("notes"),
+  createdOn: date("created_on", { mode: "string" }).notNull(),
+  by: text("by").notNull(),
+});
+
+export const blendBalanceSources = pgTable("blend_balance_sources", {
+  id: serial("id").primaryKey(),
+  balanceId: integer("balance_id").notNull().references(() => blendBalances.id, { onDelete: "cascade" }),
+  lotId: integer("lot_id").notNull().references(() => lots.id),
+  standardId: integer("standard_id").references(() => teaStandards.id),
+  kg: kg("kg").notNull(),
+});

@@ -6,6 +6,7 @@ import { seedDemo } from "@/demo/seed";
 import { seedExtras } from "@/demo/extras";
 import { addDays } from "@/domain/dates";
 import { containersPackedByDay } from "@/services/containers";
+import { listBalancers } from "@/services/stock";
 
 const TODAY = "2026-12-05";
 let db: Db;
@@ -91,5 +92,13 @@ describe("demo production actuals", () => {
     const uk = risk.find((r) => r.order.customer === "Thamesbrook Tea Co");
     expect(uk?.job.machine.code).toBe("TBM-1");
     void machinesT;
+  });
+
+  it("keeps two blend balancers back, Felixstowe and Karachi, each traced to its purchases", async () => {
+    const bs = await listBalancers(db);
+    expect(bs).toHaveLength(2);
+    expect(bs.map((b) => b.order?.customer).sort()).toEqual(["Indus Leaf Traders", "Thamesbrook Tea Co"].sort());
+    for (const b of bs) expect(b.sources.reduce((t, s) => t + s.kg, 0)).toBeCloseTo(b.balance.kg, 6);
+    expect(bs.some((b) => b.balance.remainingKg < b.balance.kg)).toBe(true);
   });
 });

@@ -21,6 +21,7 @@ const NAV: { title: string; items: Item[] }[] = [
     title: "Buy",
     items: [
       { href: "/lots", label: "Auction and stock" },
+      { href: "/lots/standards", label: "Stock by standard" },
       { href: "/procurement", label: "Packaging and POs" },
     ],
   },

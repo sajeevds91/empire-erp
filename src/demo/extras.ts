@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, like, lt } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { blends, customerPos, customers, invoices, machines, orderEvents, orderLines, orders, packSizes, productionLogs, settings, shipmentOrders, shipments, shopOrders, users } from "@/db/schema";
+import { blendBalances, blends, customerPos, customers, invoices, machines, orderEvents, orderLines, orders, packSizes, productionLogs, settings, shipmentOrders, shipments, shopOrders, users } from "@/db/schema";
 import { addDays, todayIso } from "@/domain/dates";
 import { round2 } from "@/domain/money";
 import { kenyaCompanyId } from "@/services/company";
@@ -9,6 +9,7 @@ import { nextNumber } from "@/services/settings";
 import { createUser } from "@/services/users";
 import { kgPerHour } from "@/domain/production";
 import { replan } from "@/services/production";
+import { createBlendBalance } from "@/services/stock";
 
 const BY = "demo data";
 
@@ -34,6 +35,7 @@ export async function seedExtras(db: Db, today = todayIso()) {
   await once(db, "history-settle", () => settleHistory(db, today));
   await once(db, "sales-team", () => salesTeam(db, today));
   await once(db, "production-logs", () => productionHistory(db, today));
+  await once(db, "blend-balancers", () => balancerHistory(db, today));
 }
 
 /** Shipments loaded before the loaded date existed: a day before they sailed. */
@@ -328,4 +330,37 @@ async function productionHistory(db: Db, today: string) {
     }
   }
   await replan(db, today);
+}
+
+/**
+ * Two blend balancers: one kept back from the closed Felixstowe order, one
+ * from a Karachi order now at sea, part of it already used on the next run.
+ */
+async function balancerHistory(db: Db, today: string) {
+  const done = await db.select().from(shopOrders).where(eq(shopOrders.status, "done"));
+  const packedIds = new Set(done.map((d) => d.orderId));
+  const os = (await db.select().from(orders).orderBy(asc(orders.orderNo))).filter((o) => packedIds.has(o.id));
+  const uk = os.find((o) => o.status === "closed" && o.destination === "Felixstowe");
+  const pk = os.find((o) => o.status === "shipped" && o.destination === "Karachi");
+  if (uk) {
+    await createBlendBalance(db, {
+      orderId: uk.id,
+      kg: 160,
+      location: "Blending hall, bay 4",
+      notes: "Kept for the next BOP gold run so Thamesbrook's cup matches.",
+      by: "demo@empire.local",
+      today: addDays(today, -41),
+    });
+  }
+  if (pk) {
+    const b = await createBlendBalance(db, {
+      orderId: pk.id,
+      kg: 240,
+      location: "Warehouse B, pallet 12",
+      notes: "60 kg went into the next EK-STRONG run to match the Karachi cup.",
+      by: "demo@empire.local",
+      today: addDays(today, -13),
+    });
+    await db.update(blendBalances).set({ remainingKg: 180 }).where(eq(blendBalances.id, b.id));
+  }
 }

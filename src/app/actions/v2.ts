@@ -36,6 +36,7 @@ import {
   setShipmentStatus,
   updateShipment,
 } from "@/services/shipping";
+import { createBlendBalance } from "@/services/stock";
 import { attempt, num, optStr, str } from "./util";
 
 const id = (fd: FormData, k = "id") => {
@@ -433,4 +434,18 @@ export async function saveTablesAction(fd: FormData) {
     const lic = optStr(fd, "licences");
     if (lic !== undefined) await setSetting(db, "licences", parseLicences(lic));
   }, "Settings saved.");
+}
+
+export async function keepBalancerAction(fd: FormData) {
+  const u = await requireUser("allocateStock");
+  await attempt("/lots/standards", async () => {
+    await createBlendBalance(await getDb(), {
+      orderId: num(fd, "orderId") ?? 0,
+      kg: num(fd, "kg") ?? Number.NaN,
+      location: optStr(fd, "location"),
+      notes: optStr(fd, "notes"),
+      by: u.email,
+      today: todayIso(),
+    });
+  }, "Balancer kept back.");
 }
