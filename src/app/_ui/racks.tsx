@@ -13,12 +13,13 @@ import { num } from "./ui";
  * Packaging is striped grey, packed goods dark brown, empty cells white.
  */
 
-export const STD_COLORS = ["#3F6E31", "#C9A13A", "#2A7FC0", "#9A3A16", "#53358F", "#D45A8A"];
-/** Gold and pink are light enough to need dark text. */
-const DARK_TEXT = new Set(["#C9A13A"]);
-export const OTHER_STD = "#8A8178";
-export const PACKAGING = "#D9D0C3";
-export const PACKED = "#432717";
+/** CSS variables, so each theme has its own validated steps of the same six hues (see globals.css). */
+export const STD_COLORS = [1, 2, 3, 4, 5, 6].map((i) => `var(--std-${i})`);
+/** Gold is light enough to need dark text. */
+const DARK_TEXT = new Set([STD_COLORS[1]]);
+export const OTHER_STD = "var(--std-other)";
+export const PACKAGING = "var(--std-pack)";
+export const PACKED = "var(--std-packed)";
 
 export type Palette = Map<number, string>;
 
@@ -38,7 +39,7 @@ export function cellFill(c: Pick<CellView, "kind" | "standardId">, pal: Palette)
   return null;
 }
 
-const textOn = (fill: string | null) => (!fill || fill === PACKAGING || DARK_TEXT.has(fill) ? "var(--ink)" : "#fff");
+const textOn = (fill: string | null) => (!fill ? "var(--ink-3)" : fill === PACKAGING || DARK_TEXT.has(fill) ? "#2a1e17" : "#fff");
 
 export function cellTitle(c: CellView, row: string) {
   const at = posLabel(row, c);
@@ -177,7 +178,7 @@ export function FloorPlan({
               return (
                 <g key={bay}>
                   <rect x={x + 1} y={y} width={bayW - 2} height={stripH} rx={2} className={`bay ${blocked ? "blocked" : ""}`} />
-                  {main && <rect x={x + 3} y={y + stripH - 2 - h} width={bayW - 6} height={h} rx={1.5} fill={main} />}
+                  {main && <rect x={x + 3} y={y + stripH - 2 - h} width={bayW - 6} height={h} rx={1.5} style={{ fill: main }} />}
                 </g>
               );
             })}

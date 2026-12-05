@@ -2,6 +2,7 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth";
 import { Flash, fmt } from "@/app/_ui/flash";
 import { PageHead, Panel, Pill, Table } from "@/app/_ui/ui";
+import { GapChart } from "@/app/_ui/bars";
 import { PNL_LINES, RATIO_LABELS } from "@/domain/pnl";
 import { directorsView, periods } from "@/services/pnl";
 import { uploadPnlAction } from "@/app/actions/erp";
@@ -61,6 +62,11 @@ export default async function Directors({ searchParams }: { searchParams: Promis
               </Panel>
             ))}
           </div>
+          {view.benchmark && view.table.some((r) => r.key.endsWith("_pct")) && (
+            <Panel className="gap-panel" title="Kenya against Empire Teas, percentage ratios" sub="One axis in percent. A red link marks a ratio where Kenya is behind.">
+              <GapChart rows={view.table.filter((r) => r.key.endsWith("_pct"))} />
+            </Panel>
+          )}
           <div className="split">
             <div>
               <h2>Line by line</h2>

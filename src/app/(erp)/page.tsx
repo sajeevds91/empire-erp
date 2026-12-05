@@ -15,6 +15,8 @@ import { listFollowUps } from "@/services/follow-ups";
 import { STATUS_LABELS, type OrderStatus } from "@/services/orders";
 import { SHIPMENT_LABELS } from "@/services/shipping";
 import { IsoCalendar } from "@/app/_ui/iso-calendar";
+import { Bars } from "@/app/_ui/bars";
+import { stockByStandard } from "@/services/stock";
 import { containersPackedByDay } from "@/services/containers";
 
 import { pendingPurchases } from "@/services/buying";
@@ -40,7 +42,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     can(u.role, "approvePurchase") ? pendingPurchases(db) : Promise.resolve([]),
   ]);
   const today = d.today;
-  const packed = await containersPackedByDay(db, addDays(today, -181), today);
+  const [packed, byStd] = await Promise.all([containersPackedByDay(db, addDays(today, -181), today), stockByStandard(db, today)]);
 
   const blocked = d.production.load.reduce((s, m) => s + m.blocked, 0);
   const lateJobs = d.production.load.reduce((s, m) => s + m.late, 0);
@@ -112,6 +114,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
           <p className="small muted" style={{ marginBottom: 6 }}>Age since the auction sale</p>
           <StackBar format={tonnes} parts={d.stock.buckets.map((b, i) => ({ label: b.label, value: b.kg, color: ["#3F6E31", "#BCD9AA", "#C49A52", "#7A4A22"][i] }))} />
+          <p className="small muted" style={{ margin: "14px 0 6px" }}>Tea in stock by standard</p>
+          <Bars
+            format={tonnes}
+            rows={byStd
+              .filter((g) => g.kg > 0)
+              .sort((a, b) => b.kg - a.kg)
+              .map((g) => ({ label: g.standard?.code.replace(/^STD-/, "") ?? "No standard", value: g.kg, sub: `${g.lots.length} ${g.lots.length === 1 ? "lot" : "lots"}` }))}
+            empty="No tea in stock yet."
+          />
           {d.stock.lowPackaging.length > 0 && (
             <p className="small" style={{ marginTop: 12, marginBottom: 0 }}>
               Low packaging:{" "}

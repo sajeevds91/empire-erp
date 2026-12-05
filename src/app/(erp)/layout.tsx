@@ -9,15 +9,17 @@ import { customers } from "@/db/schema";
 import { asc } from "drizzle-orm";
 import { logout } from "@/app/actions/auth";
 import { clearViewAction, setViewAction } from "@/app/actions/view";
-import { Shell, type NavGroup } from "@/app/_ui/nav";
+import { LogOut } from "lucide-react";
+import { Shell, type NavGroup, type NavIcon } from "@/app/_ui/nav";
 import { ViewSwitcher } from "@/app/_ui/view-switcher";
 
 type Item = { href: string; label: string; perm?: Permission };
 
 /** Sidebar grouped by the way tea moves through the business. */
-const NAV: { title: string; items: Item[] }[] = [
+const NAV: { title: string; icon: NavIcon; items: Item[] }[] = [
   {
     title: "Company",
+    icon: "company",
     items: [
       { href: "/", label: "Dashboard" },
       { href: "/directors", label: "Directors' P&L", perm: "viewDirectors" },
@@ -27,6 +29,7 @@ const NAV: { title: string; items: Item[] }[] = [
   },
   {
     title: "Buy",
+    icon: "buy",
     items: [
       { href: "/buying", label: "Tea buying", perm: "requestPurchase" },
       { href: "/lots", label: "Auction and stock" },
@@ -36,6 +39,7 @@ const NAV: { title: string; items: Item[] }[] = [
   },
   {
     title: "Warehouse",
+    icon: "warehouse",
     items: [
       { href: "/warehouse", label: "Racks and pallets", perm: "viewWarehouse" },
       { href: "/warehouse/counts", label: "Stock counts", perm: "viewWarehouse" },
@@ -44,6 +48,7 @@ const NAV: { title: string; items: Item[] }[] = [
   },
   {
     title: "Make",
+    icon: "make",
     items: [
       { href: "/blends", label: "Blends" },
       { href: "/production", label: "Production plan" },
@@ -54,6 +59,7 @@ const NAV: { title: string; items: Item[] }[] = [
   },
   {
     title: "Sell",
+    icon: "sell",
     items: [
       { href: "/sales", label: "Sales team" },
       { href: "/leads", label: "Leads" },
@@ -66,6 +72,7 @@ const NAV: { title: string; items: Item[] }[] = [
   },
   {
     title: "Ship and get paid",
+    icon: "ship",
     items: [
       { href: "/shipments", label: "Shipments" },
       { href: "/finance", label: "Finance", perm: "viewFinance" },
@@ -74,6 +81,7 @@ const NAV: { title: string; items: Item[] }[] = [
   },
   {
     title: "People",
+    icon: "people",
     items: [
       { href: "/people", label: "Staff", perm: "viewPeople" },
       { href: "/people/muster", label: "Daily muster", perm: "recordMuster" },
@@ -100,11 +108,12 @@ export default async function ErpLayout({ children }: { children: React.ReactNod
   const view = (await currentView(u))!;
   // The menu follows the view; what each page allows still follows the user's own role.
   const role = view.kind === "role" ? view.role : u.role;
-  const groups: NavGroup[] = NAV.map((g) => ({ title: g.title, items: g.items.filter((i) => (!i.perm || can(role, i.perm)) && pathAllowed(role, i.href)).map(({ href, label }) => ({ href, label })) })).filter(
+  const groups: NavGroup[] = NAV.map((g) => ({ title: g.title, icon: g.icon, items: g.items.filter((i) => (!i.perm || can(role, i.perm)) && pathAllowed(role, i.href)).map(({ href, label }) => ({ href, label })) })).filter(
     (g) => g.items.length,
   );
   const isDirector = u.role === "director";
   const custs = isDirector ? await (await getDb()).select({ id: customers.id, name: customers.name }).from(customers).orderBy(asc(customers.name)) : [];
+  const initials = (u.name || u.email).split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   const current = view.kind === "customer" ? `customer:${view.customerId}` : view.role;
   return (
     <Shell
@@ -125,10 +134,17 @@ export default async function ErpLayout({ children }: { children: React.ReactNod
       }
       top={
         <div className="who">
-          <Link href="/account">{u.name}</Link>
-          <span className="role">{ROLE_LABEL[u.role] ?? u.role}</span>
+          <Link href="/account" className="pill account">
+            <span className="avatar" aria-hidden>
+              {initials}
+            </span>
+            <span className="who-name">{u.name}</span>
+            <span className="role">{ROLE_LABEL[u.role] ?? u.role}</span>
+          </Link>
           <form action={logout}>
-            <button className="secondary small">Sign out</button>
+            <button className="pill icon" aria-label="Sign out" title="Sign out">
+              <LogOut size={18} aria-hidden />
+            </button>
           </form>
         </div>
       }
