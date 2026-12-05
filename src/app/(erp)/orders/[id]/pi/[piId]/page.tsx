@@ -4,6 +4,10 @@ import { requireUser } from "@/lib/auth";
 import { fmt, fmtKg } from "@/app/_ui/flash";
 import { getOrder } from "@/services/orders";
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string; piId: string }> }) {
+  return { title: `Pro forma invoice ${(await params).piId}` };
+}
+
 export default async function PiPage({ params }: { params: Promise<{ id: string; piId: string }> }) {
   const { id, piId } = await params;
   await requireUser();
@@ -16,7 +20,7 @@ export default async function PiPage({ params }: { params: Promise<{ id: string;
       <h1>Pro forma invoice {pi.piNo}</h1>
       <p><strong>Empire Kenya E.P.Z. Ltd</strong><br />Mombasa, Kenya</p>
       <p>To: <strong>{d.customer.name}</strong>{d.customer.country ? `, ${d.customer.country}` : ""}<br />
-        Date: {pi.createdAt.toISOString().slice(0, 10)} · Order {d.order.orderNo} · Terms: {d.order.incoterm} {d.order.destination} · Payment: {d.customer.paymentTerms}</p>
+        Date: {pi.createdAt.toISOString().slice(0, 10)}<br />Order: {d.order.orderNo}<br />Terms: {d.order.incoterm} {d.order.destination}<br />Payment: {d.customer.paymentTerms}</p>
       <table>
         <thead><tr><th>Description</th><th className="n">Packs</th><th className="n">Net kg</th><th className="n">Price/kg ({pi.currency})</th><th className="n">Amount</th></tr></thead>
         <tbody>

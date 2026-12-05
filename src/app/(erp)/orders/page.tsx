@@ -2,59 +2,126 @@ import Link from "next/link";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/session-token";
-import { Flash, fmt, fmtKg } from "@/app/_ui/flash";
+import { Flash } from "@/app/_ui/flash";
+import { money, num, ORDER_TONE, PageHead, Panel, Pill, shortDate, Table } from "@/app/_ui/ui";
+import { todayIso } from "@/domain/dates";
 import { listCustomers } from "@/services/customers";
 import { listOrders, ORDER_FLOW, STATUS_LABELS, type OrderStatus } from "@/services/orders";
 import { newOrderAction } from "@/app/actions/erp";
+
+export const metadata = { title: "Orders" };
 
 /** The coordinator tracker: every open order by stage, ship date first. */
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const u = await requireUser();
   const db = await getDb();
-  const [rows, customers] = await Promise.all([listOrders(db, { openOnly: sp.all !== "1" }), listCustomers(db)]);
-  const today = new Date().toISOString().slice(0, 10);
+  const all = sp.all === "1";
+  const [rows, customers] = await Promise.all([listOrders(db, { openOnly: !all }), listCustomers(db)]);
+  const today = todayIso();
+  const stage = sp.status && (ORDER_FLOW as readonly string[]).includes(sp.status) ? sp.status : undefined;
+  const shown = stage ? rows.filter((r) => r.order.status === stage) : rows;
   return (
     <>
-      <h1>Order tracker</h1>
+      <PageHead
+        title="Orders"
+        lede="Every open order by stage, earliest ship date first."
+        actions={
+          <Link className="btn secondary small" href={all ? "/orders" : "/orders?all=1"}>
+            {all ? "Open orders only" : "Include closed and cancelled"}
+          </Link>
+        }
+      />
       <Flash sp={sp} />
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))" }}>
+      <nav className="stage-strip" aria-label="Filter by stage">
+        <Link href={all ? "/orders?all=1" : "/orders"} aria-current={!stage ? "page" : undefined}>
+          <span className="v">{rows.length}</span>
+          <span className="l">All</span>
+        </Link>
         {ORDER_FLOW.slice(0, 7).map((s) => (
-          <div className="card kpi" key={s}><div className="l">{STATUS_LABELS[s]}</div><div className="v">{rows.filter((r) => r.order.status === s).length}</div></div>
+          <Link key={s} href={`/orders?status=${s}${all ? "&all=1" : ""}`} aria-current={stage === s ? "page" : undefined}>
+            <span className="v">{rows.filter((r) => r.order.status === s).length}</span>
+            <span className="l">{STATUS_LABELS[s]}</span>
+          </Link>
         ))}
-      </div>
-      <p><Link href={sp.all === "1" ? "/orders" : "/orders?all=1"}>{sp.all === "1" ? "Open orders only" : "Show closed and cancelled too"}</Link></p>
-      <table>
-        <thead><tr><th>Order</th><th>Customer</th><th>Source</th><th>Status</th><th>Ship by</th><th className="n">Kg</th><th className="n">Value</th><th>Coordinator</th><th>Latest</th></tr></thead>
+      </nav>
+      <Table>
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Customer</th>
+            <th>Status</th>
+            <th>Ship by</th>
+            <th className="n">Kg</th>
+            <th className="n">Value</th>
+            <th>Coordinator</th>
+            <th>Latest</th>
+          </tr>
+        </thead>
         <tbody>
-          {rows.map((r) => {
+          {shown.map((r) => {
             const late = r.order.shipBy && r.order.shipBy < today && !["shipped", "closed", "cancelled"].includes(r.order.status);
             return (
               <tr key={r.order.id}>
-                <td><Link href={`/orders/${r.order.id}`}>{r.order.orderNo}</Link></td>
+                <td className="nowrap">
+                  <Link href={`/orders/${r.order.id}`}>{r.order.orderNo}</Link>
+                  {r.order.source === "agent" && <div className="small muted">Voice agent</div>}
+                </td>
                 <td>{r.customer.name}</td>
-                <td>{r.order.source === "agent" ? <span className="badge">voice agent</span> : "ERP"}</td>
-                <td>{STATUS_LABELS[r.order.status as OrderStatus]}</td>
-                <td className={late ? "worse" : ""}>{r.order.shipBy ?? "–"}{late ? " late" : ""}</td>
-                <td className="n">{fmtKg(r.kg)}</td><td className="n">{fmt(r.value, 0)}</td>
-                <td>{r.order.coordinator}</td><td className="muted">{r.lastEvent}</td>
+                <td>
+                  <Pill tone={ORDER_TONE[r.order.status]}>{STATUS_LABELS[r.order.status as OrderStatus]}</Pill>
+                </td>
+                <td className={`nowrap ${late ? "bad" : ""}`}>
+                  {shortDate(r.order.shipBy)}
+                  {late && <div className="small">Late</div>}
+                </td>
+                <td className="n">{num(r.kg)}</td>
+                <td className="n">{money(r.value, r.order.currency)}</td>
+                <td className="small">{r.order.coordinator}</td>
+                <td className="small muted">{r.lastEvent}</td>
               </tr>
             );
           })}
         </tbody>
-      </table>
+      </Table>
       {can(u.role, "editOrders") && (
-        <>
-          <h2>New order</h2>
-          <form action={newOrderAction} className="inline card">
-            <label>Customer<select name="customerId" required>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}{c.creditHold ? " (credit hold)" : ""}</option>)}</select></label>
-            <label>Terms<select name="incoterm" defaultValue="FOB"><option>EXW</option><option>FOB</option><option>CFR</option><option>CIF</option></select></label>
-            <label>Destination<input name="destination" /></label>
-            <label>Ship by<input type="date" name="shipBy" /></label>
-            <label>Coordinator<input name="coordinator" defaultValue={u.name} /></label>
-            <button>Create</button>
+        <Panel title="New order">
+          <form action={newOrderAction} className="inline">
+            <label>
+              Customer
+              <select name="customerId" required>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.creditHold ? " (credit hold)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Terms
+              <select name="incoterm" defaultValue="FOB">
+                <option>EXW</option>
+                <option>FOB</option>
+                <option>CFR</option>
+                <option>CIF</option>
+              </select>
+            </label>
+            <label>
+              Destination
+              <input name="destination" />
+            </label>
+            <label>
+              Ship by
+              <input type="date" name="shipBy" />
+            </label>
+            <label>
+              Coordinator
+              <input name="coordinator" defaultValue={u.name} />
+            </label>
+            <button>Create order</button>
           </form>
-        </>
+        </Panel>
       )}
     </>
   );

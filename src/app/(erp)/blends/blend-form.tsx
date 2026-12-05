@@ -25,7 +25,7 @@ export function BlendForm({ standards, blend, components = [] }: Props) {
               <td>
                 <select name="standardId" defaultValue={c?.standardId ?? ""}>
                   <option value="">–</option>
-                  {standards.map((s) => <option key={s.id} value={s.id}>{s.code} · {s.name}</option>)}
+                  {standards.map((s) => <option key={s.id} value={s.id}>{s.code}, {s.name}</option>)}
                 </select>
               </td>
               <td className="n"><input name="percent" defaultValue={c?.percent ?? ""} size={6} inputMode="decimal" /></td>
