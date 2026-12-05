@@ -40,6 +40,7 @@ const NAV: { title: string; items: Item[] }[] = [
       { href: "/sales", label: "Sales team" },
       { href: "/leads", label: "Leads" },
       { href: "/customers", label: "Customers" },
+      { href: "/applications", label: "Applications" },
       { href: "/samples", label: "Samples" },
       { href: "/orders", label: "Orders" },
       { href: "/follow-ups", label: "Follow-ups" },

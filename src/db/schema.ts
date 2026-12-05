@@ -175,6 +175,11 @@ export const customers = pgTable("customers", {
   phone: text("phone"),
   /** The salesperson who looks after this customer. */
   ownerId: integer("owner_id").references(() => users.id),
+  /** For the customer's stock run-down: tea they use a month, and order-to-arrival lead time. */
+  monthlyUseKg: kg("monthly_use_kg"),
+  leadTimeDays: integer("lead_time_days").notNull().default(60),
+  /** The port their containers go to, for the shipment map. */
+  destinationPort: text("destination_port"),
   createdAt: createdAt(),
 });
 
@@ -702,4 +707,61 @@ export const blendBalanceSources = pgTable("blend_balance_sources", {
   lotId: integer("lot_id").notNull().references(() => lots.id),
   standardId: integer("standard_id").references(() => teaStandards.id),
   kg: kg("kg").notNull(),
+});
+
+/** Someone asking to become a customer, from the public sign-up page. */
+export interface ScreeningHit {
+  kind: string;
+  value: string;
+  reason: string;
+}
+
+export const customerApplications = pgTable("customer_applications", {
+  id: serial("id").primaryKey(),
+  /** Secret part of the applicant's own page; never shown to anyone else. */
+  token: text("token").notNull().unique(),
+  company: text("company").notNull(),
+  contact: text("contact").notNull(),
+  country: text("country"),
+  phone: text("phone"),
+  email: text("email").notNull(),
+  expectedKgMonth: kg("expected_kg_month"),
+  products: text("products"),
+  /** pending | held | approved | rejected. "held" is never shown to the applicant. */
+  status: text("status").notNull().default("pending"),
+  screening: jsonb("screening").$type<ScreeningHit[]>().notNull().default([]),
+  /** Answers the voice agent collected, plus answeredAt. */
+  qualification: jsonb("qualification").$type<Record<string, unknown>>().notNull().default({}),
+  reviewNote: text("review_note"),
+  reviewedBy: text("reviewed_by"),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  customerId: integer("customer_id").references(() => customers.id),
+  createdAt: createdAt(),
+});
+
+/** Who must not be let in quietly: competitors, people fishing for prices or recipes. */
+export const screeningList = pgTable("screening_list", {
+  id: serial("id").primaryKey(),
+  /** competitor | info_seeker | domain | company | phone | email */
+  kind: text("kind").notNull(),
+  value: text("value").notNull(),
+  reason: text("reason").notNull(),
+  addedBy: text("added_by").notNull(),
+  createdAt: createdAt(),
+});
+
+/** A customer's own login to the portal. Separate from staff users. */
+export const customerUsers = pgTable("customer_users", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").notNull().references(() => customers.id),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  active: boolean("active").notNull().default(true),
+  mustChangePassword: boolean("must_change_password").notNull().default(true),
+  sessionVersion: integer("session_version").notNull().default(1),
+  failedLogins: integer("failed_logins").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  createdAt: createdAt(),
 });

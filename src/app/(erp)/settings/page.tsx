@@ -8,6 +8,8 @@ import { getSetting } from "@/services/settings";
 import { listUsers } from "@/services/users";
 import { addUserAction, resetUserAction, saveCostSettingsAction, savePackAction, toggleUserAction } from "@/app/actions/erp";
 import { saveTablesAction } from "@/app/actions/v2";
+import { addScreeningAction, removeScreeningAction } from "@/app/actions/portal";
+import { listScreening, SCREENING_KINDS } from "@/services/applications";
 
 export const metadata = { title: "Settings" };
 
@@ -16,14 +18,24 @@ const TABS = [
   { key: "costing", label: "Costing", href: "/settings?tab=costing" },
   { key: "packs", label: "Pack sizes", href: "/settings?tab=packs" },
   { key: "tables", label: "Levy, payroll and licences", href: "/settings?tab=tables" },
+  { key: "screening", label: "Screening list", href: "/settings?tab=screening" },
 ];
+
+const SCREEN_LABEL: Record<string, string> = {
+  competitor: "Competitor",
+  info_seeker: "Information seeker",
+  domain: "Email domain",
+  company: "Company name",
+  phone: "Phone number",
+  email: "Email address",
+};
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const me = await requireUser("editSettings");
   const db = await getDb();
   const tab = TABS.some((t) => t.key === sp.tab) ? sp.tab! : "users";
-  const [cost, lc, buyers, packs, users, levy, fx, rates, licences] = await Promise.all([
+  const [cost, lc, buyers, packs, users, levy, fx, rates, licences, screening] = await Promise.all([
     getSetting(db, "cost"),
     getSetting(db, "landedCost"),
     getSetting(db, "ourBuyers"),
@@ -33,6 +45,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     getSetting(db, "kesPerUsd"),
     getSetting(db, "payrollRates"),
     getSetting(db, "licences"),
+    listScreening(db),
   ]);
   return (
     <>
@@ -320,6 +333,72 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <button>Save levy, payroll and licences</button>
           </div>
         </form>
+      )}
+
+      {tab === "screening" && (
+        <>
+          <p className="muted" style={{ maxWidth: "75ch" }}>
+            New buyers who match an entry here are held for a director on the Applications page. They are not told: their page reads the same as any other pending application.
+            Competitor entries can be a name, &ldquo;Name &lt;email&gt;&rdquo;, or both; a competitor&apos;s email domain also matches.
+          </p>
+          <Table>
+            <thead>
+              <tr>
+                <th>Kind</th>
+                <th>Matches</th>
+                <th>Why</th>
+                <th>Added by</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {screening.map((e) => (
+                <tr key={e.id}>
+                  <td>{SCREEN_LABEL[e.kind] ?? e.kind}</td>
+                  <td>{e.value}</td>
+                  <td className="small">{e.reason}</td>
+                  <td className="small">{e.addedBy}</td>
+                  <td>
+                    <form action={removeScreeningAction}>
+                      <input type="hidden" name="id" value={e.id} />
+                      <button className="small secondary">Remove</button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+              {screening.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="muted">
+                    The list is empty.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </Table>
+          <Panel title="Add to the list">
+            <form action={addScreeningAction} className="inline">
+              <label>
+                Kind
+                <select name="kind">
+                  {SCREENING_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                      {SCREEN_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Name, email, domain or phone
+                <input name="value" required style={{ width: 280 }} />
+              </label>
+              <label>
+                Why
+                <input name="reason" required style={{ width: 280 }} />
+              </label>
+              <button>Add</button>
+            </form>
+          </Panel>
+        </>
       )}
     </>
   );

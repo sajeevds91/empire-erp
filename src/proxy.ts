@@ -2,11 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session-token";
 
 /**
- * Everything needs a signed-in user except the login page, customer ordering
- * links (/portal/<secret>) and the agent API (which checks its own secret).
+ * Everything needs a signed-in staff user except the login page, the public
+ * sign-up (/join), the customer portal (/portal, which checks its own portal
+ * cookie on every page) and the agent API (which checks its own secret).
  * Pages re-check the user against the database; this is the first gate.
  */
-const PUBLIC = [/^\/login$/, /^\/portal\/[^/]+$/, /^\/api\/agent\//, /^\/api\/health$/];
+const PUBLIC = [/^\/login$/, /^\/join$/, /^\/join\/[^/]+$/, /^\/portal$/, /^\/portal\/.+$/, /^\/api\/agent\//, /^\/api\/health$/];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

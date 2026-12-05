@@ -16,6 +16,20 @@ export interface SessionPayload {
   name: string;
   v: number; // session version
   exp: number; // unix seconds
+  /** Who the token is for. Staff and portal tokens are signed alike, so this keeps them apart. */
+  aud: "staff";
+}
+
+export const PORTAL_COOKIE = "empire_portal";
+export const PORTAL_HOURS = 12;
+
+export interface PortalPayload {
+  cuid: number; // customer user id
+  cid: number; // customer id
+  name: string;
+  v: number;
+  exp: number;
+  aud: "portal";
 }
 
 function secret(): string {
@@ -45,27 +59,47 @@ async function key() {
   ]);
 }
 
-export async function signSession(p: Omit<SessionPayload, "exp">, hours = SESSION_HOURS): Promise<string> {
-  const payload: SessionPayload = { ...p, exp: Math.floor(Date.now() / 1000) + hours * 3600 };
+async function sign(payload: object): Promise<string> {
   const body = b64url(enc.encode(JSON.stringify(payload)));
   const sig = await crypto.subtle.sign("HMAC", await key(), enc.encode(body));
   return `${body}.${b64url(sig)}`;
 }
 
-export async function verifySession(token: string | undefined): Promise<SessionPayload | null> {
+/** The signed payload if the signature is good, the token is unexpired and it is for this audience. */
+async function verify<T extends { exp: number; aud: string }>(token: string | undefined, aud: T["aud"]): Promise<T | null> {
   if (!token) return null;
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
   try {
     const ok = await crypto.subtle.verify("HMAC", await key(), fromB64url(sig), enc.encode(body));
     if (!ok) return null;
-    const p = JSON.parse(new TextDecoder().decode(fromB64url(body))) as SessionPayload;
+    const p = JSON.parse(new TextDecoder().decode(fromB64url(body))) as T;
     if (typeof p.exp !== "number" || p.exp < Date.now() / 1000) return null;
-    if (!ROLES.includes(p.role)) return null;
+    if (p.aud !== aud) return null;
     return p;
   } catch {
     return null;
   }
+}
+
+/** Staff sessions only. */
+export async function signSession(p: Omit<SessionPayload, "exp" | "aud">, hours = SESSION_HOURS): Promise<string> {
+  return sign({ ...p, aud: "staff", exp: Math.floor(Date.now() / 1000) + hours * 3600 } satisfies SessionPayload);
+}
+
+export async function verifySession(token: string | undefined): Promise<SessionPayload | null> {
+  const p = await verify<SessionPayload>(token, "staff");
+  return p && ROLES.includes(p.role) ? p : null;
+}
+
+/** Customer portal sessions only. */
+export async function signPortal(p: Omit<PortalPayload, "exp" | "aud">, hours = PORTAL_HOURS): Promise<string> {
+  return sign({ ...p, aud: "portal", exp: Math.floor(Date.now() / 1000) + hours * 3600 } satisfies PortalPayload);
+}
+
+export async function verifyPortal(token: string | undefined): Promise<PortalPayload | null> {
+  const p = await verify<PortalPayload>(token, "portal");
+  return p && Number.isInteger(p.cuid) && Number.isInteger(p.cid) ? p : null;
 }
 
 /** What each role may do. Directors may do everything. */

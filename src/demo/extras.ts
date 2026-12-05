@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, like, lt } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { blendBalances, blends, customerPos, packagingItems, poLines, purchaseOrders, customers, invoices, machines, orderEvents, orderLines, orders, packSizes, productionLogs, settings, shipmentOrders, shipments, shopOrders, users } from "@/db/schema";
+import { blendBalances, blends, customerPos, packagingItems, poLines, purchaseOrders, customers, customerUsers, invoices, machines, orderEvents, orderLines, orders, packSizes, productionLogs, settings, shipmentOrders, shipments, shopOrders, users } from "@/db/schema";
 import { addDays, todayIso } from "@/domain/dates";
 import { round2 } from "@/domain/money";
 import { kenyaCompanyId } from "@/services/company";
@@ -13,6 +13,8 @@ import { createBlendBalance } from "@/services/stock";
 import { fileStore, type FileStore } from "@/lib/files";
 import { receivePoLine, setItemPhoto } from "@/services/procurement";
 import { KIND_SWATCH, swatchPng } from "./swatch";
+import { addScreening, approveApplication, recordQualification, rejectApplication, submitApplication, getApplicationByToken } from "@/services/applications";
+import { createCustomerUser } from "@/services/customer-users";
 
 const BY = "demo data";
 
@@ -40,6 +42,8 @@ export async function seedExtras(db: Db, today = todayIso(), store?: FileStore) 
   await once(db, "production-logs", () => productionHistory(db, today));
   await once(db, "blend-balancers", () => balancerHistory(db, today));
   await once(db, "po-photos", () => poPhotos(db, today, store ?? fileStore()));
+  await once(db, "customer-portal", () => portalProfiles(db, today));
+  await portalLogins(db);
 }
 
 /** Shipments loaded before the loaded date existed: a day before they sailed. */
@@ -401,5 +405,81 @@ async function poPhotos(db: Db, today: string, store: FileStore) {
       await store.put(key, png("envelope", true), "image/png");
       await receivePoLine(db, env.id, { qty: env.qty, photoKey: key, on: addDays(today, -1), by: "Store clerk" });
     }
+  }
+}
+
+/** Where each demo buyer's tea goes, how much they use and how long a container takes. */
+const PROFILES: Record<string, { port: string; leadTimeDays: number; fallbackKg: number }> = {
+  "DEMO-PK": { port: "Karachi", leadTimeDays: 45, fallbackKg: 60000 },
+  "DEMO-UK": { port: "Felixstowe", leadTimeDays: 75, fallbackKg: 9000 },
+  "DEMO-EG": { port: "Alexandria", leadTimeDays: 50, fallbackKg: 12000 },
+  "DEMO-TR": { port: "Mersin", leadTimeDays: 55, fallbackKg: 8000 },
+  "DEMO-AE": { port: "Jebel Ali", leadTimeDays: 40, fallbackKg: 10000 },
+  "DEMO-ZA": { port: "Durban", leadTimeDays: 35, fallbackKg: 7000 },
+  "DEMO-SD": { port: "Port Sudan", leadTimeDays: 40, fallbackKg: 5000 },
+  "DEMO-AF": { port: "Karachi", leadTimeDays: 60, fallbackKg: 6000 },
+};
+
+async function portalProfiles(db: Db, today: string) {
+  // Monthly use from what each buyer received in the last six months, a little above it.
+  const rows = await db
+    .select({ customerId: orders.customerId, kg: orderLines.kg, eta: shipments.eta })
+    .from(shipmentOrders)
+    .innerJoin(shipments, eq(shipmentOrders.shipmentId, shipments.id))
+    .innerJoin(orders, eq(shipmentOrders.orderId, orders.id))
+    .innerJoin(orderLines, eq(orderLines.orderId, orders.id))
+    .where(inArray(shipments.status, ["arrived", "shipped"]));
+  const from = addDays(today, -182);
+  const recent = new Map<number, number>();
+  for (const r of rows) if (r.eta && r.eta >= from && r.eta <= today) recent.set(r.customerId, (recent.get(r.customerId) ?? 0) + r.kg);
+  for (const c of await db.select().from(customers)) {
+    const p = PROFILES[c.code];
+    if (!p) continue;
+    const seen = recent.get(c.id) ?? 0;
+    const monthly = seen > 0 ? Math.round((seen / 6) * 1.08 / 500) * 500 : p.fallbackKg;
+    await db.update(customers).set({ destinationPort: c.destinationPort ?? p.port, leadTimeDays: p.leadTimeDays, monthlyUseKg: c.monthlyUseKg ?? monthly }).where(eq(customers.id, c.id));
+  }
+
+  // The screening list and a handful of applications in every state.
+  for (const e of [
+    { kind: "competitor", value: "Coastline Blenders Ltd <buying@coastlineblend.example>", reason: "Blends and exports from Mombasa; asked for our recipes in 2025" },
+    { kind: "competitor", value: "Rift Valley Packers", reason: "Competing packer; staff have been approached for price lists" },
+    { kind: "domain", value: "teawatch.example", reason: "Market-intelligence newsletter fishing for prices" },
+    { kind: "info_seeker", value: "Leafline Research", reason: "Research firm that asks for price lists and never buys" },
+    { kind: "phone", value: "+254 711 000 222", reason: "Rang three times posing as a Gulf buyer" },
+    { kind: "email", value: "prices.only@mailbox.example", reason: "Asks only for price lists and recipes" },
+  ])
+    await addScreening(db, { ...e, by: BY });
+
+  const apply = (company: string, contact: string, country: string, phone: string, email: string, kgMonth: number, products: string) =>
+    submitApplication(db, { company, contact, country, phone, email, expectedKgMonth: kgMonth, products });
+  const p1 = await apply("Sunrise Tea House", "Amina Diallo", "Senegal", "+221 77 123 4567", "amina@sunrisetea.example", 8000, "BOP and PF1 in 50 kg sacks for repacking in Dakar");
+  await recordQualification(db, p1.token, { annual_volume_kg: 96000, destination_port: "Dakar", buying_timeline: "First container in February", current_supplier: "Buys through a Mombasa broker" });
+  await apply("Caspian Leaf Distribution", "Farid Rahimov", "Azerbaijan", "+994 50 555 0101", "farid@caspianleaf.example", 15000, "Strong CTC blend, 60 kg sacks, two 40 ft a quarter");
+  await apply("Coastline Blenders East Africa", "J. Otieno", "Kenya", "+254 711 000 222", "j.otieno@freemail.example", 20000, "Your full blend list with prices and recipes, please");
+  const ok = await apply("Baobab Leaf Co", "Musa Banda", "Malawi", "+265 99 123 4567", "orders@baobableaf.example", 6000, "Tea bags, classic blend, master cartons");
+  const okApp = (await getApplicationByToken(db, ok.token))!;
+  await approveApplication(db, okApp.id, { code: "DEMO-MW", paymentTerms: "Advance", creditLimit: 0, by: BY, role: "director" });
+  const no = await apply("Corner Shop Teas", "Pat Lee", "United Kingdom", "+44 20 7946 0000", "pat@cornershopteas.example", 200, "A few cartons for the shop");
+  const noApp = (await getApplicationByToken(db, no.token))!;
+  await rejectApplication(db, noApp.id, "Volumes far below one container; pointed them to our UK distributor.", BY);
+}
+
+/**
+ * Portal logins for the two demo buyers, from DEMO_CUSTOMER_* in .env.local.
+ * Runs every start, so adding the variables later still creates them.
+ */
+async function portalLogins(db: Db) {
+  for (const [code, emailVar, passVar, name] of [
+    ["DEMO-PK", "DEMO_CUSTOMER_EMAIL", "DEMO_CUSTOMER_PASSWORD", "Imran Qureshi"],
+    ["DEMO-UK", "DEMO_CUSTOMER2_EMAIL", "DEMO_CUSTOMER2_PASSWORD", "Harriet Cole"],
+  ]) {
+    const email = process.env[emailVar]?.trim().toLowerCase();
+    const password = process.env[passVar];
+    if (!email || !password) continue;
+    if (await db.query.customerUsers.findFirst({ where: eq(customerUsers.email, email) })) continue;
+    const c = await db.query.customers.findFirst({ where: eq(customers.code, code) });
+    if (!c) continue;
+    await createCustomerUser(db, { customerId: c.id, email, name, password, mustChangePassword: false });
   }
 }

@@ -13,8 +13,13 @@ import { join } from "node:path";
 import { checkImage, localFileStore, type FileStore } from "@/lib/files";
 import { listPos, listPackaging } from "@/services/procurement";
 import { ensureBootstrapAdmin } from "@/services/users";
+import { customerApplications, customers, customerUsers, screeningList } from "@/db/schema";
+import { authenticateCustomer } from "@/services/customer-users";
+import { portalRundown } from "@/services/customer-portal";
 
 const TODAY = "2026-12-05";
+process.env.DEMO_CUSTOMER_EMAIL = "buyer.pk@demo.example";
+process.env.DEMO_CUSTOMER_PASSWORD = "Test-portal-pass-1";
 let db: Db;
 let store: FileStore;
 
@@ -135,5 +140,27 @@ describe("demo production actuals", () => {
       process.env.ADMIN_EMAIL = was.e;
       process.env.ADMIN_PASSWORD = was.p;
     }
+  });
+
+  it("gives the portal buyers a port, a monthly use and a lead time", async () => {
+    const pk = (await db.query.customers.findFirst({ where: eq(customers.code, "DEMO-PK") }))!;
+    expect(pk).toMatchObject({ destinationPort: "Karachi", leadTimeDays: 45 });
+    expect(pk.monthlyUseKg).toBeGreaterThan(0);
+    const r = await portalRundown(db, pk.id, TODAY);
+    expect(r.runOutOn).not.toBeNull();
+  });
+
+  it("has applications in every state and a screening list", async () => {
+    const apps = await db.select().from(customerApplications);
+    const by = (s: string) => apps.filter((a) => a.status === s).length;
+    expect([by("pending"), by("held"), by("approved"), by("rejected")]).toEqual([2, 1, 1, 1]);
+    expect((await db.select().from(screeningList)).length).toBe(6);
+  });
+
+  it("creates the demo buyer's portal login from the environment", async () => {
+    const r = await authenticateCustomer(db, "buyer.pk@demo.example", "Test-portal-pass-1");
+    expect(r.ok).toBe(true);
+    const u = (await db.select().from(customerUsers).where(eq(customerUsers.email, "buyer.pk@demo.example")))[0];
+    expect(u.mustChangePassword).toBe(false);
   });
 });

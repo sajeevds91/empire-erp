@@ -12,6 +12,7 @@ import {
   findAgentCustomer,
 } from "@/services/agent";
 import { kenyaCompanyId } from "@/services/company";
+import { applicantView, getApplicationByToken, recordQualification } from "@/services/applications";
 
 /**
  * Webhook tools for the ElevenLabs agent. Each tool is POST /api/agent/<tool>
@@ -56,6 +57,18 @@ const schemas = {
     needs_person: z.boolean().optional(),
   }),
   "due-calls": z.object({}).passthrough(),
+  // New buyers who applied on /join and are waiting for review: no account, no prices.
+  applicant: z.object({ application_token: z.string().min(10) }),
+  "qualify-applicant": z.object({
+    application_token: z.string().min(10),
+    annual_volume_kg: z.number().nonnegative().max(100_000_000).optional(),
+    destination_port: z.string().max(120).optional(),
+    buying_timeline: z.string().max(300).optional(),
+    current_supplier: z.string().max(300).optional(),
+    products: z.string().max(500).optional(),
+    pack_sizes: z.string().max(300).optional(),
+    notes: z.string().max(1000).optional(),
+  }),
 } as const;
 
 type Tool = keyof typeof schemas;
@@ -81,6 +94,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ tool: string }
   try {
     if (tool === "catalog") return NextResponse.json(await agentCatalog(db));
     if (tool === "due-calls") return NextResponse.json({ calls: await agentDueCalls(db) });
+    if (tool === "applicant" || tool === "qualify-applicant") {
+      const a = await getApplicationByToken(db, p.application_token as string);
+      if (!a) return NextResponse.json({ error: "I can't find that application. Please use the link from your application page." }, { status: 404 });
+      // A held application answers exactly like a pending one.
+      const status = a.status === "held" ? "pending" : a.status;
+      if (tool === "applicant") return NextResponse.json(applicantView(a));
+      if (status !== "pending") return NextResponse.json({ error: "This application has already been decided, so I can't add to it." }, { status: 409 });
+      const answers = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "application_token" && v !== undefined));
+      if (!Object.keys(answers).length) return NextResponse.json({ error: "Tell me at least one answer to save." }, { status: 400 });
+      await recordQualification(db, a.token, answers);
+      return NextResponse.json({ saved: Object.keys(answers), message: "Thank you, I've added that to your application for the sales team." });
+    }
 
     const customer = await findAgentCustomer(db, { token: p.customer_token as string | undefined, phone: p.caller_phone as string | undefined });
     if (!customer) {
