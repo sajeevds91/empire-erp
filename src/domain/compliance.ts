@@ -59,3 +59,21 @@ export function monthName(period: string) {
   const [y, m] = period.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 }
+
+/** Licence renewals typed into Settings, one per line: code, title, authority, YYYY-MM-DD. */
+export function parseLicences(text: string): LicenceRenewal[] {
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line, i) => {
+      const parts = line.split(",").map((p) => p.trim());
+      if (parts.length < 4) throw new Error(`Licence line ${i + 1} needs code, title, authority and renewal date.`);
+      const dueOn = parts[parts.length - 1];
+      const authority = parts[parts.length - 2];
+      const [code, ...rest] = parts.slice(0, -2);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) throw new Error(`Licence line ${i + 1}: write the renewal date as YYYY-MM-DD.`);
+      if (!/^[a-z0-9_]+$/.test(code)) throw new Error(`Licence line ${i + 1}: the code uses lower-case letters, numbers and underscores only.`);
+      return { code, title: rest.join(", "), authority, dueOn };
+    });
+}

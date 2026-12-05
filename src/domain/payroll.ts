@@ -108,3 +108,28 @@ export function payslip(gross: number, r: PayrollRates): Payslip {
     employerCost: round2(g + employerNssf + employerHousing),
   };
 }
+
+/** Checks a rate table typed into Settings. Throws a plain-language error on the first problem. */
+export function parsePayrollRates(text: string): PayrollRates[] {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    throw new Error("The payroll rate table is not valid JSON.");
+  }
+  if (!Array.isArray(v) || v.length === 0) throw new Error("The payroll rate table needs at least one dated row.");
+  const nums = ["personalRelief", "nssfEmployeePct", "nssfEmployerPct", "nssfMaxEach", "shifPct", "shifMin", "housingEmployeePct", "housingEmployerPct"] as const;
+  for (const r of v as PayrollRates[]) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r?.validFrom))) throw new Error("Every rate row needs validFrom as YYYY-MM-DD.");
+    for (const k of nums) if (typeof r[k] !== "number" || r[k] < 0) throw new Error(`${r.validFrom}: ${k} must be a number of zero or more.`);
+    if (!Array.isArray(r.payeBands) || r.payeBands.length === 0) throw new Error(`${r.validFrom}: add the PAYE bands.`);
+    let last = 0;
+    r.payeBands.forEach((b, i) => {
+      const top = i === r.payeBands.length - 1;
+      if (typeof b.ratePct !== "number" || b.ratePct < 0 || b.ratePct > 100) throw new Error(`${r.validFrom}: PAYE band ${i + 1} needs a rate between 0 and 100.`);
+      if (top ? b.upTo !== null : typeof b.upTo !== "number" || b.upTo <= last) throw new Error(`${r.validFrom}: PAYE bands must rise, and only the last has upTo null.`);
+      if (!top) last = b.upTo as number;
+    });
+  }
+  return [...(v as PayrollRates[])].sort((a, b) => (a.validFrom < b.validFrom ? -1 : 1));
+}
