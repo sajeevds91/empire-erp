@@ -7,14 +7,22 @@ import { seedExtras } from "@/demo/extras";
 import { addDays } from "@/domain/dates";
 import { containersPackedByDay } from "@/services/containers";
 import { listBalancers } from "@/services/stock";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkImage, localFileStore, type FileStore } from "@/lib/files";
+import { listPos, listPackaging } from "@/services/procurement";
+import { ensureBootstrapAdmin } from "@/services/users";
 
 const TODAY = "2026-12-05";
 let db: Db;
+let store: FileStore;
 
 beforeAll(async () => {
   db = await memoryDb();
   await seedDemo(db, TODAY);
-  await seedExtras(db, TODAY);
+  store = localFileStore(mkdtempSync(join(tmpdir(), "demo-photos-")));
+  await seedExtras(db, TODAY, store);
 }, 180_000);
 
 describe("demo extras", () => {
@@ -34,7 +42,7 @@ describe("demo extras", () => {
   });
 
   it("creates the Indus 120-container contract once, even when run twice", async () => {
-    await seedExtras(db, TODAY);
+    await seedExtras(db, TODAY, store);
     const [{ n }] = await db.select({ n: count() }).from(customerPos);
     expect(n).toBe(2);
     const po = await db.query.customerPos.findFirst({ where: eq(customerPos.poNo, "ILT/PO/2026/014") });
@@ -100,5 +108,32 @@ describe("demo production actuals", () => {
     expect(bs.map((b) => b.order?.customer).sort()).toEqual(["Indus Leaf Traders", "Thamesbrook Tea Co"].sort());
     for (const b of bs) expect(b.sources.reduce((t, s) => t + s.kg, 0)).toBeCloseTo(b.balance.kg, 6);
     expect(bs.some((b) => b.balance.remainingKg < b.balance.kg)).toBe(true);
+  });
+
+  it("gives every packaging item a reference photo and every received line a photo, all real PNGs", async () => {
+    const items = await listPackaging(db);
+    expect(items.every((i) => i.item.photoKey)).toBe(true);
+    const lines = (await listPos(db)).flatMap((p) => p.lines).filter((l) => l.line.receivedQty !== null);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) {
+      const f = await store.get(l.line.photoKey!);
+      expect(checkImage(f!.bytes, f!.contentType)).toBe("image/png");
+    }
+    const partly = (await listPos(db)).find((p) => p.po.status === "ordered" && p.lines.some((l) => l.line.receivedQty !== null));
+    expect(partly?.lines.some((l) => l.line.receivedQty === null)).toBe(true);
+  });
+
+  it("a fresh demo database still lets the first director sign in from ADMIN_EMAIL", async () => {
+    const was = { e: process.env.ADMIN_EMAIL, p: process.env.ADMIN_PASSWORD };
+    process.env.ADMIN_EMAIL = "first.director@empire.local";
+    process.env.ADMIN_PASSWORD = "a-test-only-password-1";
+    try {
+      const u = await ensureBootstrapAdmin(db);
+      expect(u?.role).toBe("director");
+      expect(await ensureBootstrapAdmin(db)).toBeNull();
+    } finally {
+      process.env.ADMIN_EMAIL = was.e;
+      process.env.ADMIN_PASSWORD = was.p;
+    }
   });
 });

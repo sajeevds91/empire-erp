@@ -73,7 +73,7 @@ describe("production planning", () => {
     const sup = (await db.query.suppliers.findFirst())!.id;
     const po = await createPo(db, { supplierId: sup, lines: [{ itemId: sackItem, qty: 100, unitCost: 100 }], by: "t" });
     await markPoOrdered(db, po.id, TODAY);
-    await receivePo(db, po.id, TODAY);
+    await receivePo(db, po.id, TODAY, { photoFor: (l) => `po/${po.id}/line-${l}` });
     await refreshMaterials(db, TODAY); // the receive-PO screen action does this
     const job = (await planningBoard(db, TODAY)).board[0].jobs.find((j) => j.s.id === s.id)!;
     expect(job.blockers).toEqual([]);

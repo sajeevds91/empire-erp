@@ -339,13 +339,13 @@ export async function seedDemo(db: Db, today = todayIso()) {
   /* ---------- purchase orders and supplier bills ---------- */
   const po1 = await createPo(db, { supplierId: sacks, expectedOn: T(-20), lines: [{ itemId: sack50, qty: 1200, unitCost: 140 }, { itemId: sack60, qty: 800, unitCost: 155 }], by: BY });
   await markPoOrdered(db, po1.id, T(-30));
-  await receivePo(db, po1.id, T(-20));
+  await receivePo(db, po1.id, T(-20), { photoFor: (l) => `demo/po-${po1.id}/line-${l}`, by: "Store clerk" });
   const po2 = await createPo(db, { supplierId: tbm, expectedOn: T(6), notes: "Urgent: tags for the Felixstowe tea bag order", lines: [{ itemId: tags, qty: 1000000, unitCost: 0.12 }, { itemId: envelopes, qty: 500000, unitCost: 0.35 }], by: BY });
   await markPoOrdered(db, po2.id, T(-3));
   await createPo(db, { supplierId: tbm, expectedOn: T(14), lines: [{ itemId: filter, qty: 800, unitCost: 1450 }, { itemId: string, qty: 300000, unitCost: 0.4 }], by: BY });
   const po4 = await createPo(db, { supplierId: cartons, expectedOn: T(-8), lines: [{ itemId: inner, qty: 8000, unitCost: 24 }, { itemId: master, qty: 400, unitCost: 85 }], by: BY });
   await markPoOrdered(db, po4.id, T(-15));
-  await receivePo(db, po4.id, T(-8));
+  await receivePo(db, po4.id, T(-8), { photoFor: (l) => `demo/po-${po4.id}/line-${l}`, by: "Store clerk" });
   const drafts = await listBills(db, { unpaidOnly: true });
   const sackBill = drafts.find((b) => b.bill.poId === po1.id)!;
   await db.update(bills).set({ dueOn: T(10) }).where(eq(bills.id, sackBill.bill.id));

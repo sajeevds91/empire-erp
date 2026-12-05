@@ -6,7 +6,7 @@ import { Flash } from "@/app/_ui/flash";
 import { kes, Meter, num, PageHead, Panel, Pill, shortDate, Stat, Table, Tabs } from "@/app/_ui/ui";
 import { todayIso } from "@/domain/dates";
 import { allBoms, listPackaging, listPos, listSuppliers, PACKAGING_KINDS, SUPPLIER_KINDS } from "@/services/procurement";
-import { createPoAction, poStepAction, savePackagingAction, saveSupplierAction, setBomAction } from "@/app/actions/v2";
+import { createPoAction, itemPhotoAction, poStepAction, receiveLineAction, savePackagingAction, saveSupplierAction, setBomAction } from "@/app/actions/v2";
 
 export const metadata = { title: "Packaging and POs" };
 
@@ -18,6 +18,104 @@ const TABS = [
 ];
 const ETIMS_TONE: Record<string, "good" | "warn" | "bad"> = { registered: "good", pending: "warn", not_registered: "bad" };
 const qty = (n: number) => num(n, n < 10 && n % 1 ? 2 : 0);
+const PHOTO_TYPES = "image/jpeg,image/png,image/webp";
+
+/** A small photo that opens full size; a dashed box when there is none. */
+function Thumb({ k, alt }: { k: string | null | undefined; alt: string }) {
+  if (!k) return <span className="thumb none">No photo</span>;
+  return (
+    <a href={`/api/files/${k}`} target="_blank" rel="noopener" className="thumb" title={`${alt}: open full size`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/api/files/${k}`} alt={alt} width={64} height={48} loading="lazy" />
+    </a>
+  );
+}
+
+type PoRow = Awaited<ReturnType<typeof listPos>>[number];
+
+/** One PO's lines: the item's reference picture beside the photo of what was delivered. */
+function PoLines({ p, edit, today }: { p: PoRow; edit: boolean; today: string }) {
+  const got = p.lines.filter((l) => l.line.receivedQty !== null).length;
+  return (
+    <section className="panel po-lines" id={`po-${p.po.id}`}>
+      <div className="panel-head">
+        <h3>
+          {p.po.poNo} <span className="muted small">{p.supplier.name}</span>
+        </h3>
+        <span className="more small">
+          {p.po.status === "received" ? (
+            <Pill tone="good">Received {shortDate(p.po.receivedOn)}</Pill>
+          ) : (
+            <Pill tone={got ? "warn" : "info"}>
+              {got} of {p.lines.length} lines in
+            </Pill>
+          )}
+        </span>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Should look like</th>
+              <th className="n">Ordered</th>
+              <th>Received</th>
+              <th>Delivered</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.lines.map(({ line: l, item }) => (
+              <tr key={l.id}>
+                <td>
+                  {item.name}
+                  <div className="small muted">{item.code}</div>
+                </td>
+                <td>
+                  <Thumb k={item.photoKey} alt={`Reference photo of ${item.name}`} />
+                </td>
+                <td className="n nowrap">
+                  {qty(l.qty)} {item.unit}
+                </td>
+                <td>
+                  {l.receivedQty !== null ? (
+                    <>
+                      <b>
+                        {qty(l.receivedQty)} {item.unit}
+                      </b>
+                      {l.receivedQty < l.qty && <span className="warn-ink small"> short {qty(l.qty - l.receivedQty)}</span>}
+                      <div className="small muted">
+                        {shortDate(l.receivedOn)}
+                        {l.receivedBy ? `, ${l.receivedBy}` : ""}
+                      </div>
+                    </>
+                  ) : edit && p.po.status === "ordered" ? (
+                    <form action={receiveLineAction} className="receive-form">
+                      <input type="hidden" name="poId" value={p.po.id} />
+                      <input type="hidden" name="lineId" value={l.id} />
+                      <input type="hidden" name="on" value={today} />
+                      <label className="small">
+                        Qty in
+                        <input name="qty" type="number" step="any" min="0" defaultValue={l.qty} required aria-label={`Quantity of ${item.name} received`} />
+                      </label>
+                      <label className="small">
+                        Photo of the goods
+                        <input name="photo" type="file" accept={PHOTO_TYPES} capture="environment" required />
+                      </label>
+                      <button className="small">Receive line</button>
+                    </form>
+                  ) : (
+                    <span className="muted small">Waiting</span>
+                  )}
+                </td>
+                <td>{l.receivedQty !== null ? <Thumb k={l.photoKey} alt={`Delivery photo of ${item.name} on ${p.po.poNo}`} /> : <span className="muted small">–</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
 
 export default async function ProcurementPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -27,11 +125,11 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
   const edit = can(u.role, "editProcurement");
   const [items, pos, suppliers, boms, packs] = await Promise.all([listPackaging(db), listPos(db), listSuppliers(db), allBoms(db), db.select().from(packSizes)]);
   const today = todayIso();
-  const incoming = (itemId: number) => pos.filter((p) => p.po.status === "ordered").flatMap((p) => p.lines).filter((l) => l.item.id === itemId).reduce((s, l) => s + l.line.qty, 0);
+  const incoming = (itemId: number) => pos.filter((p) => p.po.status === "ordered").flatMap((p) => p.lines).filter((l) => l.item.id === itemId && l.line.receivedQty === null).reduce((s, l) => s + l.line.qty, 0);
   const packagingSuppliers = suppliers.filter((s) => s.kind === "packaging");
   return (
     <>
-      <PageHead title="Packaging and purchase orders" lede="Shop orders can't be released until their packaging is in stock. Receiving a purchase order adds the stock, books a draft bill and unblocks waiting shop orders." />
+      <PageHead title="Packaging and purchase orders" lede="Shop orders can't be released until their packaging is in stock. Each line is received with a photo of the goods, checked against the item's reference picture. That adds the stock and unblocks waiting shop orders; the last line in drafts the supplier bill." />
       <Flash sp={sp} />
       <Tabs tabs={TABS} current={tab} />
 
@@ -46,6 +144,7 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
           <Table>
             <thead>
               <tr>
+                <th>Photo</th>
                 <th>Item</th>
                 <th>Kind</th>
                 <th style={{ width: "28%" }}>On hand against reorder level</th>
@@ -57,6 +156,9 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
             <tbody>
               {items.map(({ item: i, supplier, low }) => (
                 <tr key={i.id}>
+                  <td>
+                    <Thumb k={i.photoKey} alt={`Reference photo of ${i.name}`} />
+                  </td>
                   <td>
                     {i.name}
                     <div className="small muted">{i.code}</div>
@@ -72,6 +174,28 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
               ))}
             </tbody>
           </Table>
+          {edit && (
+            <Panel title="Reference photo for an item">
+              <form action={itemPhotoAction} className="inline">
+                <label>
+                  Item
+                  <select name="itemId" required>
+                    {items.map((i) => (
+                      <option key={i.item.id} value={i.item.id}>
+                        {i.item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Photo, JPG, PNG or WebP up to 8 MB
+                  <input name="photo" type="file" accept={PHOTO_TYPES} required />
+                </label>
+                <button className="secondary">Save photo</button>
+              </form>
+              <p className="small muted">Deliveries are checked against this picture when each PO line is received.</p>
+            </Panel>
+          )}
           {edit && (
             <Panel title="Add or change an item">
               <form action={savePackagingAction} className="inline">
@@ -176,12 +300,17 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
                   </td>
                   {edit && (
                     <td>
-                      {p.po.status !== "received" && (
+                      {p.po.status === "draft" && (
                         <form action={poStepAction}>
                           <input type="hidden" name="id" value={p.po.id} />
-                          <input type="hidden" name="step" value={p.po.status === "draft" ? "ordered" : "received"} />
-                          <button className={`small ${p.po.status === "draft" ? "secondary" : ""}`}>{p.po.status === "draft" ? "Mark sent" : "Receive goods"}</button>
+                          <input type="hidden" name="step" value="ordered" />
+                          <button className="small secondary">Mark sent</button>
                         </form>
+                      )}
+                      {p.po.status === "ordered" && (
+                        <a className="btn small" href={`#po-${p.po.id}`}>
+                          Receive lines
+                        </a>
                       )}
                     </td>
                   )}
@@ -189,6 +318,25 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
               ))}
             </tbody>
           </Table>
+          {(() => {
+            const open = pos.filter((p) => p.po.status === "ordered");
+            const done = pos.filter((p) => p.po.status === "received").slice(0, 4);
+            return (
+              <>
+                <h2 className="section-title mt">Receiving, line by line</h2>
+                <p className="muted small section-lede">Each line needs a photo of what arrived. Check it against the reference picture before receiving: the quantity goes into stock, and the last line in closes the PO and drafts its bill.</p>
+                {open.length ? open.map((p) => <PoLines key={p.po.id} p={p} edit={edit} today={today} />) : <p className="muted">No purchase order is waiting for goods.</p>}
+                {done.length > 0 && (
+                  <details className="lot-table recent-pos">
+                    <summary>Recently received, with their delivery photos</summary>
+                    {done.map((p) => (
+                      <PoLines key={p.po.id} p={p} edit={false} today={today} />
+                    ))}
+                  </details>
+                )}
+              </>
+            );
+          })()}
           {edit && (
             <Panel title="New purchase order">
               <form action={createPoAction} className="stack">

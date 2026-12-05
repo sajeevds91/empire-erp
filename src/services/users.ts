@@ -129,15 +129,19 @@ export async function setActive(db: Db, id: number, active: boolean) {
 }
 
 /**
- * First start: if nobody can sign in yet, create the first director from
- * ADMIN_EMAIL and ADMIN_PASSWORD. Without those, nobody is created and the
- * login page explains how to set them.
+ * First start: if there is no director yet, create the first one from
+ * ADMIN_EMAIL and ADMIN_PASSWORD. Demo staff (with passwords nobody is shown)
+ * don't count, so a fresh demo database still gets a director who can sign in.
+ * Without those variables nobody is created and the login page explains how to set them.
  */
 export async function ensureBootstrapAdmin(db: Db) {
-  if ((await countUsers(db)) > 0) return null;
   const email = process.env.ADMIN_EMAIL;
   const password = process.env.ADMIN_PASSWORD;
   if (!email || !password) return null;
+  const directors = await db.select({ id: users.id }).from(users).where(eq(users.role, "director")).limit(1);
+  if (directors.length) return null;
+  const taken = await db.select({ id: users.id }).from(users).where(eq(users.email, normEmail(email))).limit(1);
+  if (taken.length) return null;
   const { user } = await createUser(db, {
     email,
     name: process.env.ADMIN_NAME ?? "Director",

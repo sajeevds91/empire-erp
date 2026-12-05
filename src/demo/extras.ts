@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, like, lt } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { blendBalances, blends, customerPos, customers, invoices, machines, orderEvents, orderLines, orders, packSizes, productionLogs, settings, shipmentOrders, shipments, shopOrders, users } from "@/db/schema";
+import { blendBalances, blends, customerPos, packagingItems, poLines, purchaseOrders, customers, invoices, machines, orderEvents, orderLines, orders, packSizes, productionLogs, settings, shipmentOrders, shipments, shopOrders, users } from "@/db/schema";
 import { addDays, todayIso } from "@/domain/dates";
 import { round2 } from "@/domain/money";
 import { kenyaCompanyId } from "@/services/company";
@@ -10,6 +10,9 @@ import { createUser } from "@/services/users";
 import { kgPerHour } from "@/domain/production";
 import { replan } from "@/services/production";
 import { createBlendBalance } from "@/services/stock";
+import { fileStore, type FileStore } from "@/lib/files";
+import { receivePoLine, setItemPhoto } from "@/services/procurement";
+import { KIND_SWATCH, swatchPng } from "./swatch";
 
 const BY = "demo data";
 
@@ -27,7 +30,7 @@ export async function once(db: Db, key: string, fn: () => Promise<void>) {
  * Demo data for the features added after the first demo company: each part
  * runs once, so an existing demo database gains them without a reset.
  */
-export async function seedExtras(db: Db, today = todayIso()) {
+export async function seedExtras(db: Db, today = todayIso(), store?: FileStore) {
   const [any] = await db.select({ id: customers.id }).from(customers).limit(1);
   if (!any) return;
   await once(db, "loaded-backfill", () => backfillLoaded(db));
@@ -36,6 +39,7 @@ export async function seedExtras(db: Db, today = todayIso()) {
   await once(db, "sales-team", () => salesTeam(db, today));
   await once(db, "production-logs", () => productionHistory(db, today));
   await once(db, "blend-balancers", () => balancerHistory(db, today));
+  await once(db, "po-photos", () => poPhotos(db, today, store ?? fileStore()));
 }
 
 /** Shipments loaded before the loaded date existed: a day before they sailed. */
@@ -362,5 +366,40 @@ async function balancerHistory(db: Db, today: string) {
       today: addDays(today, -13),
     });
     await db.update(blendBalances).set({ remainingKg: 180 }).where(eq(blendBalances.id, b.id));
+  }
+}
+
+/**
+ * Photos for packaging: a reference picture for every item, a photo on every
+ * received PO line, and the urgent tag PO half in, envelopes received, tags still due.
+ */
+async function poPhotos(db: Db, today: string, store: FileStore) {
+  const items = await db.select().from(packagingItems);
+  const kindOf = new Map(items.map((i) => [i.id, i.kind]));
+  const png = (kind: string, alt = false) => {
+    const [base, dark] = KIND_SWATCH[kind] ?? ["#DCE3DE", "#76827B"];
+    return alt ? swatchPng(dark, base) : swatchPng(base, dark);
+  };
+  for (const i of items) {
+    if (i.photoKey) continue;
+    const key = `demo/item-${i.id}`;
+    await store.put(key, png(i.kind), "image/png");
+    await setItemPhoto(db, i.id, key);
+  }
+  const received = (await db.select().from(poLines)).filter((l) => l.receivedQty !== null);
+  for (const l of received) {
+    const key = l.photoKey ?? `demo/po-${l.poId}/line-${l.id}`;
+    await store.put(key, png(kindOf.get(l.itemId) ?? ""), "image/png");
+    if (!l.photoKey) await db.update(poLines).set({ photoKey: key }).where(eq(poLines.id, l.id));
+  }
+  const urgent = (await db.select().from(purchaseOrders)).find((p) => p.status === "ordered" && (p.notes ?? "").startsWith("Urgent: tags"));
+  if (urgent) {
+    const lines = await db.select().from(poLines).where(eq(poLines.poId, urgent.id));
+    const env = lines.find((l) => kindOf.get(l.itemId) === "envelope" && l.receivedQty === null);
+    if (env) {
+      const key = `demo/po-${urgent.id}/line-${env.id}`;
+      await store.put(key, png("envelope", true), "image/png");
+      await receivePoLine(db, env.id, { qty: env.qty, photoKey: key, on: addDays(today, -1), by: "Store clerk" });
+    }
   }
 }

@@ -129,31 +129,83 @@ export async function markPoOrdered(db: Db, id: number, orderedOn: string) {
   await db.update(purchaseOrders).set({ status: "ordered", orderedOn }).where(eq(purchaseOrders.id, id));
 }
 
-/** Receiving adds every line to packaging stock and books a draft supplier bill. */
-export async function receivePo(db: Db, id: number, receivedOn: string) {
+export const NEED_PHOTO = "Add a photo of the goods to receive this line.";
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Po = typeof purchaseOrders.$inferSelect;
+
+async function orderedPo(db: Db | Tx, id: number) {
   const po = await db.query.purchaseOrders.findFirst({ where: eq(purchaseOrders.id, id) });
   if (!po) throw new Error("Purchase order not found.");
   if (po.status !== "ordered") throw new Error(po.status === "received" ? "This purchase order is already received." : "Send the purchase order before receiving it.");
-  const lines = await db.select().from(poLines).where(eq(poLines.poId, id));
-  await db.transaction(async (tx) => {
-    for (const l of lines) {
-      await tx
-        .update(packagingItems)
-        .set({ onHand: sql`${packagingItems.onHand} + ${l.qty}`, unitCost: l.unitCost })
-        .where(eq(packagingItems.id, l.itemId));
-    }
-    await tx.update(purchaseOrders).set({ status: "received", receivedOn }).where(eq(purchaseOrders.id, id));
-    await tx.insert(bills).values({
-      billNo: po.poNo,
-      supplierId: po.supplierId,
-      kind: "packaging",
-      issuedOn: receivedOn,
-      dueOn: receivedOn,
-      currency: po.currency,
-      amount: round2(lines.reduce((s, l) => s + l.qty * l.unitCost, 0)),
-      poId: po.id,
-    });
+  return po;
+}
+
+/** Closes a PO once every line is in, and books the draft supplier bill for what was received. */
+async function closeIfComplete(tx: Tx, po: Po, on: string) {
+  const lines = await tx.select().from(poLines).where(eq(poLines.poId, po.id));
+  if (lines.some((l) => l.receivedQty === null)) return false;
+  await tx.update(purchaseOrders).set({ status: "received", receivedOn: on }).where(eq(purchaseOrders.id, po.id));
+  await tx.insert(bills).values({
+    billNo: po.poNo,
+    supplierId: po.supplierId,
+    kind: "packaging",
+    issuedOn: on,
+    dueOn: on,
+    currency: po.currency,
+    amount: round2(lines.reduce((s, l) => s + (l.receivedQty ?? 0) * l.unitCost, 0)),
+    poId: po.id,
   });
+  return true;
+}
+
+async function bookLine(tx: Tx, line: typeof poLines.$inferSelect, input: { qty: number; photoKey: string; on: string; by: string }) {
+  await tx
+    .update(packagingItems)
+    .set({ onHand: sql`${packagingItems.onHand} + ${input.qty}`, unitCost: line.unitCost })
+    .where(eq(packagingItems.id, line.itemId));
+  await tx
+    .update(poLines)
+    .set({ receivedQty: round3(input.qty), receivedOn: input.on, receivedBy: input.by, photoKey: input.photoKey })
+    .where(eq(poLines.id, line.id));
+}
+
+/**
+ * Receives one PO line: what came in, with a photo of the goods. The qty goes
+ * into packaging stock; the last line in closes the PO and books its bill.
+ */
+export async function receivePoLine(db: Db, lineId: number, input: { qty: number; photoKey: string | null | undefined; on: string; by: string }) {
+  const line = await db.query.poLines.findFirst({ where: eq(poLines.id, lineId) });
+  if (!line) throw new Error("Purchase order line not found.");
+  const po = await orderedPo(db, line.poId);
+  if (line.receivedQty !== null) throw new Error("This line is already received.");
+  if (!input.photoKey?.trim()) throw new Error(NEED_PHOTO);
+  if (!(input.qty > 0)) throw new Error("Enter the quantity received, more than 0.");
+  return db.transaction(async (tx) => {
+    await bookLine(tx, line, { qty: input.qty, photoKey: input.photoKey!.trim(), on: input.on, by: input.by });
+    return closeIfComplete(tx, po, input.on);
+  });
+}
+
+/**
+ * Receives every outstanding line in full. Each line needs a photo: one it
+ * already has, or one from photoFor. Any line without one stops the whole receipt.
+ */
+export async function receivePo(db: Db, id: number, receivedOn: string, opts: { photoFor?: (lineId: number, itemId: number) => string | null | undefined; by?: string } = {}) {
+  const po = await orderedPo(db, id);
+  const lines = (await db.select().from(poLines).where(eq(poLines.poId, id))).filter((l) => l.receivedQty === null);
+  const withPhotos = lines.map((l) => ({ l, photo: (l.photoKey ?? opts.photoFor?.(l.id, l.itemId) ?? "").trim() }));
+  if (withPhotos.some((x) => !x.photo)) throw new Error(NEED_PHOTO);
+  await db.transaction(async (tx) => {
+    for (const { l, photo } of withPhotos) await bookLine(tx, l, { qty: l.qty, photoKey: photo, on: receivedOn, by: opts.by ?? "system" });
+    await closeIfComplete(tx, po, receivedOn);
+  });
+}
+
+/** The reference picture deliveries of an item are checked against. */
+export async function setItemPhoto(db: Db, itemId: number, key: string) {
+  const [u] = await db.update(packagingItems).set({ photoKey: key }).where(eq(packagingItems.id, itemId)).returning({ id: packagingItems.id });
+  if (!u) throw new Error("Packaging item not found.");
 }
 
 export async function listPos(db: Db) {

@@ -15,7 +15,8 @@ import {
 } from "@/services/finance";
 import { convertLead, ensureCompliancePeriod, markComplianceDone, reopenCompliance, saveLead, setLeadStage, type LeadStage } from "@/services/leads";
 import { addApplicant, recordMuster, saveEmployee, saveVacancy, setApplicantStage } from "@/services/people";
-import { createPo, markPoOrdered, receivePo, savePackagingItem, saveSupplier, setBomLine } from "@/services/procurement";
+import { createPo, markPoOrdered, receivePo, receivePoLine, savePackagingItem, saveSupplier, setBomLine, setItemPhoto } from "@/services/procurement";
+import { checkImage, fileStore, MAX_IMAGE_BYTES, safeKey } from "@/lib/files";
 import {
   createShopOrders,
   finishShopOrder,
@@ -448,4 +449,38 @@ export async function keepBalancerAction(fd: FormData) {
       today: todayIso(),
     });
   }, "Balancer kept back.");
+}
+
+/** Reads an uploaded photo from the form, checks it is a real image, and stores it under the key parts. */
+async function storePhoto(fd: FormData, parts: string[]): Promise<string | null> {
+  const f = fd.get("photo");
+  if (!(f instanceof File) || f.size === 0) return null;
+  if (f.size > MAX_IMAGE_BYTES) throw new Error("Upload a JPG, PNG or WebP photo up to 8 MB.");
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const type = checkImage(bytes, f.type);
+  const key = safeKey([...parts, `${Date.now().toString(36)}`]);
+  await fileStore().put(key, bytes, type);
+  return key;
+}
+
+export async function receiveLineAction(fd: FormData) {
+  const u = await requireUser("editProcurement");
+  const lineId = num(fd, "lineId") ?? 0;
+  const poId = num(fd, "poId") ?? 0;
+  await attempt(`/procurement?tab=pos&po=${poId}`, async () => {
+    const db = await getDb();
+    const photoKey = await storePhoto(fd, ["po", String(poId), `line-${lineId}`]);
+    await receivePoLine(db, lineId, { qty: num(fd, "qty") ?? Number.NaN, photoKey, on: str(fd, "on") || todayIso(), by: u.name || u.email });
+    await refreshMaterials(db); // shop orders waiting on these goods unblock now
+  }, "Line received.");
+}
+
+export async function itemPhotoAction(fd: FormData) {
+  await requireUser("editProcurement");
+  const itemId = num(fd, "itemId") ?? 0;
+  await attempt("/procurement", async () => {
+    const key = await storePhoto(fd, ["items", `item-${itemId}`]);
+    if (!key) throw new Error("Choose a photo to upload.");
+    await setItemPhoto(await getDb(), itemId, key);
+  }, "Reference photo saved.");
 }

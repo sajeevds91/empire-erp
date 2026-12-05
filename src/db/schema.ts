@@ -459,6 +459,8 @@ export const packagingItems = pgTable("packaging_items", {
   reorderLevel: numeric("reorder_level", { precision: 14, scale: 3, mode: "number" }).notNull().default(0),
   unitCost: money("unit_cost").notNull().default(0),
   supplierId: integer("supplier_id").references(() => suppliers.id),
+  /** Reference picture of the item, to check deliveries against. */
+  photoKey: text("photo_key"),
 });
 
 /** Bill of materials: packaging needed for one unit of a pack size. */
@@ -494,6 +496,11 @@ export const poLines = pgTable("po_lines", {
   itemId: integer("item_id").notNull().references(() => packagingItems.id),
   qty: numeric("qty", { precision: 14, scale: 3, mode: "number" }).notNull(),
   unitCost: money("unit_cost").notNull(),
+  /** Set when the line is received: what came in, when, by whom, and the photo of it. */
+  receivedQty: numeric("received_qty", { precision: 14, scale: 3, mode: "number" }),
+  receivedOn: date("received_on", { mode: "string" }),
+  receivedBy: text("received_by"),
+  photoKey: text("photo_key"),
 });
 
 export interface ShipmentDoc {
