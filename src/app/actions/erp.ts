@@ -314,6 +314,7 @@ export async function saveCostSettingsAction(fd: FormData) {
       minMarginPct: num(fd, "minMarginPct") ?? cost.minMarginPct,
       freightPerKg: num(fd, "freightPerKg") ?? cost.freightPerKg,
       containerKg: num(fd, "containerKg") ?? cost.containerKg,
+      labourPerKg: num(fd, "labourPerKg") ?? cost.labourPerKg,
     });
     await setSetting(db, "landedCost", {
       levyPct: num(fd, "levyPct") ?? lc.levyPct,

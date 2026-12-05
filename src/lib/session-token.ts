@@ -83,6 +83,16 @@ export const PERMISSIONS = {
   editOrders: ["director", "sales", "coordinator"],
   allocateStock: ["director", "coordinator", "warehouse"],
   issuePi: ["director", "sales"],
+  editProduction: ["director", "coordinator", "warehouse"],
+  editProcurement: ["director", "coordinator", "warehouse"],
+  editShipping: ["director", "coordinator"],
+  viewFinance: ["director"],
+  editFinance: ["director"],
+  viewPeople: ["director", "coordinator"],
+  editPeople: ["director"],
+  recordMuster: ["director", "coordinator", "warehouse"],
+  editLeads: ["director", "sales"],
+  editCompliance: ["director"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

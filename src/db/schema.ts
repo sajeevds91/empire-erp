@@ -317,3 +317,298 @@ export const users = pgTable("users", {
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
+
+/* ======================= Version 2 ======================= */
+
+/** Production machines. Daily capacity comes from rated speed, hours a day and efficiency. */
+export const machines = pgTable("machines", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  /** bulk_blending | tea_bagging (more work centres by configuration) */
+  workCentre: text("work_centre").notNull(),
+  /** kg_h | bags_min */
+  rateUnit: text("rate_unit").notNull().default("kg_h"),
+  ratedSpeed: numeric("rated_speed", { precision: 10, scale: 2, mode: "number" }).notNull(),
+  /** Grams of tea per bag, for machines rated in bags per minute. */
+  bagGrams: numeric("bag_grams", { precision: 6, scale: 2, mode: "number" }),
+  hoursPerDay: numeric("hours_per_day", { precision: 4, scale: 2, mode: "number" }).notNull().default(20.5),
+  efficiencyPct: numeric("efficiency_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(80),
+  crewSize: integer("crew_size").notNull().default(4),
+  active: boolean("active").notNull().default(true),
+});
+
+/** Time a machine can't run: service, changeover, stock count, cleaning, breakdown. */
+export const downtime = pgTable("downtime", {
+  id: serial("id").primaryKey(),
+  machineId: integer("machine_id").notNull().references(() => machines.id),
+  startsOn: date("starts_on", { mode: "string" }).notNull(),
+  endsOn: date("ends_on", { mode: "string" }).notNull(),
+  /** Hours lost per day between the two dates. */
+  hoursPerDay: numeric("hours_per_day", { precision: 4, scale: 2, mode: "number" }).notNull(),
+  reason: text("reason").notNull(), // service | changeover | stock_count | cleaning | breakdown
+  notes: text("notes"),
+  by: text("by").notNull(),
+  createdAt: createdAt(),
+});
+
+/** One production job: an allocated order line made on one machine. */
+export const shopOrders = pgTable("shop_orders", {
+  id: serial("id").primaryKey(),
+  shopOrderNo: text("shop_order_no").notNull().unique(),
+  orderId: integer("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  orderLineId: integer("order_line_id").references(() => orderLines.id, { onDelete: "set null" }),
+  blendId: integer("blend_id").notNull().references(() => blends.id),
+  packSizeId: integer("pack_size_id").notNull().references(() => packSizes.id),
+  kg: kg("kg").notNull(),
+  units: integer("units").notNull(),
+  machineId: integer("machine_id").references(() => machines.id),
+  crewNeeded: integer("crew_needed").notNull().default(0),
+  materialsCompleteOn: date("materials_complete_on", { mode: "string" }),
+  inspectionOn: date("inspection_on", { mode: "string" }),
+  cargoCutoffOn: date("cargo_cutoff_on", { mode: "string" }).notNull(),
+  plannedStart: timestamp("planned_start", { withTimezone: true }),
+  plannedFinish: timestamp("planned_finish", { withTimezone: true }),
+  /** planned | released | running | done */
+  status: text("status").notNull().default("planned"),
+  late: boolean("late").notNull().default(false),
+  kgOut: kg("kg_out"),
+  lossPct: numeric("loss_pct", { precision: 6, scale: 2, mode: "number" }),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const suppliers = pgTable("suppliers", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  /** broker | packaging | forwarder | transport | other */
+  kind: text("kind").notNull(),
+  kraPin: text("kra_pin"),
+  /** registered | pending | not_registered */
+  etimsStatus: text("etims_status").notNull().default("pending"),
+  contact: text("contact"),
+  phone: text("phone"),
+  createdAt: createdAt(),
+});
+
+export const packagingItems = pgTable("packaging_items", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  /** sack | filter_paper | string | tag | envelope | inner_carton | master_carton | overwrap_film | label */
+  kind: text("kind").notNull(),
+  unit: text("unit").notNull().default("pcs"),
+  onHand: numeric("on_hand", { precision: 14, scale: 3, mode: "number" }).notNull().default(0),
+  reorderLevel: numeric("reorder_level", { precision: 14, scale: 3, mode: "number" }).notNull().default(0),
+  unitCost: money("unit_cost").notNull().default(0),
+  supplierId: integer("supplier_id").references(() => suppliers.id),
+});
+
+/** Bill of materials: packaging needed for one unit of a pack size. */
+export const packBom = pgTable(
+  "pack_bom",
+  {
+    id: serial("id").primaryKey(),
+    packSizeId: integer("pack_size_id").notNull().references(() => packSizes.id, { onDelete: "cascade" }),
+    itemId: integer("item_id").notNull().references(() => packagingItems.id),
+    qtyPerUnit: numeric("qty_per_unit", { precision: 14, scale: 4, mode: "number" }).notNull(),
+  },
+  (t) => [uniqueIndex("pack_bom_key").on(t.packSizeId, t.itemId)],
+);
+
+export const purchaseOrders = pgTable("purchase_orders", {
+  id: serial("id").primaryKey(),
+  poNo: text("po_no").notNull().unique(),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
+  /** draft | ordered | received */
+  status: text("status").notNull().default("draft"),
+  orderedOn: date("ordered_on", { mode: "string" }),
+  expectedOn: date("expected_on", { mode: "string" }),
+  receivedOn: date("received_on", { mode: "string" }),
+  currency: text("currency").notNull().default("KES"),
+  notes: text("notes"),
+  createdBy: text("created_by").notNull(),
+  createdAt: createdAt(),
+});
+
+export const poLines = pgTable("po_lines", {
+  id: serial("id").primaryKey(),
+  poId: integer("po_id").notNull().references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  itemId: integer("item_id").notNull().references(() => packagingItems.id),
+  qty: numeric("qty", { precision: 14, scale: 3, mode: "number" }).notNull(),
+  unitCost: money("unit_cost").notNull(),
+});
+
+export interface ShipmentDoc {
+  ref: string;
+  on: string;
+  by: string;
+}
+
+export const shipments = pgTable("shipments", {
+  id: serial("id").primaryKey(),
+  shipmentNo: text("shipment_no").notNull().unique(),
+  containerNo: text("container_no"),
+  containerSize: text("container_size").notNull().default("20"), // 20 | 40
+  forwarderId: integer("forwarder_id").references(() => suppliers.id),
+  vessel: text("vessel"),
+  blNo: text("bl_no"),
+  destination: text("destination"),
+  cutoffOn: date("cutoff_on", { mode: "string" }),
+  etd: date("etd", { mode: "string" }),
+  eta: date("eta", { mode: "string" }),
+  /** planned | booked | loaded | shipped | arrived */
+  status: text("status").notNull().default("planned"),
+  /** Export documents recorded, keyed by document code. */
+  docs: jsonb("docs").$type<Record<string, ShipmentDoc>>().notNull().default({}),
+  shippedOn: date("shipped_on", { mode: "string" }),
+  createdAt: createdAt(),
+});
+
+export const shipmentOrders = pgTable(
+  "shipment_orders",
+  {
+    id: serial("id").primaryKey(),
+    shipmentId: integer("shipment_id").notNull().references(() => shipments.id, { onDelete: "cascade" }),
+    orderId: integer("order_id").notNull().references(() => orders.id),
+  },
+  (t) => [uniqueIndex("shipment_orders_order").on(t.orderId)],
+);
+
+export const invoices = pgTable("invoices", {
+  id: serial("id").primaryKey(),
+  invoiceNo: text("invoice_no").notNull().unique(),
+  customerId: integer("customer_id").notNull().references(() => customers.id),
+  orderId: integer("order_id").references(() => orders.id),
+  shipmentId: integer("shipment_id").references(() => shipments.id),
+  issuedOn: date("issued_on", { mode: "string" }).notNull(),
+  dueOn: date("due_on", { mode: "string" }).notNull(),
+  currency: text("currency").notNull().default("USD"),
+  amount: money("amount").notNull(),
+  paid: money("paid").notNull().default(0),
+  etimsRef: text("etims_ref"),
+  /** open | paid */
+  status: text("status").notNull().default("open"),
+  createdAt: createdAt(),
+});
+
+export const payments = pgTable("payments", {
+  id: serial("id").primaryKey(),
+  invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
+  paidOn: date("paid_on", { mode: "string" }).notNull(),
+  amount: money("amount").notNull(),
+  method: text("method").notNull(), // bank | mpesa
+  ref: text("ref"),
+  by: text("by").notNull(),
+  createdAt: createdAt(),
+});
+
+export const bills = pgTable("bills", {
+  id: serial("id").primaryKey(),
+  billNo: text("bill_no").notNull(),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
+  /** packaging | freight | transport | broker | utilities | other */
+  kind: text("kind").notNull().default("other"),
+  issuedOn: date("issued_on", { mode: "string" }).notNull(),
+  dueOn: date("due_on", { mode: "string" }).notNull(),
+  currency: text("currency").notNull().default("KES"),
+  amount: money("amount").notNull(),
+  etimsNo: text("etims_no"),
+  /** draft | approved | paid */
+  status: text("status").notNull().default("draft"),
+  poId: integer("po_id").references(() => purchaseOrders.id),
+  approvedBy: text("approved_by"),
+  createdAt: createdAt(),
+});
+
+export const employees = pgTable("employees", {
+  id: serial("id").primaryKey(),
+  staffNo: text("staff_no").notNull().unique(),
+  name: text("name").notNull(),
+  /** permanent | contract | casual */
+  kind: text("kind").notNull(),
+  department: text("department").notNull(),
+  jobTitle: text("job_title"),
+  /** monthly | daily */
+  payBasis: text("pay_basis").notNull(),
+  /** KES per month or per day. */
+  rate: money("rate").notNull(),
+  /** bank | mpesa */
+  payMethod: text("pay_method").notNull().default("bank"),
+  phone: text("phone"),
+  startedOn: date("started_on", { mode: "string" }),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/** Daily muster: who worked, which shift, on which shop order. */
+export const muster = pgTable(
+  "muster",
+  {
+    id: serial("id").primaryKey(),
+    workDate: date("work_date", { mode: "string" }).notNull(),
+    shift: text("shift").notNull().default("day"), // day | night
+    employeeId: integer("employee_id").notNull().references(() => employees.id),
+    shopOrderId: integer("shop_order_id").references(() => shopOrders.id, { onDelete: "set null" }),
+    days: numeric("days", { precision: 4, scale: 2, mode: "number" }).notNull().default(1),
+    by: text("by").notNull(),
+  },
+  (t) => [uniqueIndex("muster_key").on(t.workDate, t.shift, t.employeeId)],
+);
+
+export const vacancies = pgTable("vacancies", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  department: text("department").notNull(),
+  status: text("status").notNull().default("open"), // open | closed
+  openedOn: date("opened_on", { mode: "string" }).notNull(),
+});
+
+export const applicants = pgTable("applicants", {
+  id: serial("id").primaryKey(),
+  vacancyId: integer("vacancy_id").notNull().references(() => vacancies.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  phone: text("phone"),
+  /** applied | screened | interview | offer | hired | rejected */
+  stage: text("stage").notNull().default("applied"),
+  notes: text("notes"),
+  createdAt: createdAt(),
+});
+
+export const leads = pgTable("leads", {
+  id: serial("id").primaryKey(),
+  company: text("company").notNull(),
+  contact: text("contact"),
+  country: text("country"),
+  email: text("email"),
+  /** trade_fair | website | voice_agent | referral */
+  source: text("source").notNull(),
+  /** new | contacted | sampling | quoted | won | lost */
+  stage: text("stage").notNull().default("new"),
+  owner: text("owner"),
+  estKgMonth: kg("est_kg_month"),
+  estValue: money("est_value"),
+  nextStep: text("next_step"),
+  nextOn: date("next_on", { mode: "string" }),
+  customerId: integer("customer_id").references(() => customers.id),
+  createdAt: createdAt(),
+});
+
+export const complianceItems = pgTable(
+  "compliance_items",
+  {
+    id: serial("id").primaryKey(),
+    period: text("period").notNull(), // YYYY-MM
+    code: text("code").notNull(),
+    title: text("title").notNull(),
+    authority: text("authority").notNull(),
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    status: text("status").notNull().default("open"), // open | done
+    doneOn: date("done_on", { mode: "string" }),
+    doneBy: text("done_by"),
+    ref: text("ref"),
+  },
+  (t) => [uniqueIndex("compliance_key").on(t.period, t.code)],
+);

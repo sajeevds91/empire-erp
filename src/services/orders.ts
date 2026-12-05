@@ -62,7 +62,7 @@ export function allowedNext(status: OrderStatus) {
   return MANUAL_NEXT[status] ?? [];
 }
 
-async function event(db: Db, orderId: number, kind: string, message: string, by: string) {
+export async function orderEvent(db: Db, orderId: number, kind: string, message: string, by: string) {
   await db.insert(orderEvents).values({ orderId, kind, message, by });
 }
 
@@ -102,7 +102,7 @@ export async function createOrder(
       })
       .returning();
     const t = tx as unknown as Db;
-    await event(t, o.id, "status", input.source === "agent" ? "Enquiry taken by the voice agent" : "Enquiry created", input.by);
+    await orderEvent(t, o.id, "status", input.source === "agent" ? "Enquiry taken by the voice agent" : "Enquiry created", input.by);
     await scheduleFollowUp(t, {
       customerId: o.customerId,
       orderId: o.id,
@@ -152,7 +152,7 @@ export async function addLine(
     .insert(orderLines)
     .values({ orderId: order.id, blendId: blend.id, packSizeId: pack.id, units, kg, pricePerKg: input.pricePerKg, costing })
     .returning();
-  await event(db, order.id, "note", `Line added: ${units} x ${pack.code} of ${blend.code} (${kg} kg) at ${input.pricePerKg}/kg`, input.by);
+  await orderEvent(db, order.id, "note", `Line added: ${units} x ${pack.code} of ${blend.code} (${kg} kg) at ${input.pricePerKg}/kg`, input.by);
   return line;
 }
 
@@ -176,7 +176,7 @@ async function priceLine(
 export async function removeLine(db: Db, orderId: number, lineId: number, by: string) {
   await requireEditable(db, orderId);
   await db.delete(orderLines).where(and(eq(orderLines.id, lineId), eq(orderLines.orderId, orderId)));
-  await event(db, orderId, "note", `Line ${lineId} removed`, by);
+  await orderEvent(db, orderId, "note", `Line ${lineId} removed`, by);
 }
 
 export async function getOrder(db: Db, id: number) {
@@ -287,7 +287,7 @@ export async function issuePi(
       owner: "agent",
       by: input.by,
     });
-    await event(
+    await orderEvent(
       t,
       input.orderId,
       "pi",
@@ -351,7 +351,7 @@ export async function allocateOrder(db: Db, orderId: number, by: string) {
     }
     await tx.update(orders).set({ status: "allocated" }).where(eq(orders.id, orderId));
     const totalKg = round3(planned.reduce((s, p) => s + p.kg, 0));
-    await event(t, orderId, "allocation", `Allocated ${totalKg} kg from ${new Set(planned.map((p) => p.lotId)).size} lots (FIFO)`, by);
+    await orderEvent(t, orderId, "allocation", `Allocated ${totalKg} kg from ${new Set(planned.map((p) => p.lotId)).size} lots (FIFO)`, by);
     return planned;
   });
 }
@@ -371,7 +371,7 @@ export async function releaseAllocation(db: Db, orderId: number, by: string) {
     }
     await tx.update(orders).set({ status: "pi_issued" }).where(eq(orders.id, orderId));
   });
-  await event(db, orderId, "allocation", "Allocation released back to stock", by);
+  await orderEvent(db, orderId, "allocation", "Allocation released back to stock", by);
 }
 
 export async function setStatus(db: Db, orderId: number, next: OrderStatus, by: string) {
@@ -382,7 +382,7 @@ export async function setStatus(db: Db, orderId: number, next: OrderStatus, by: 
   }
   if (next === "cancelled" && o.status === "allocated") await releaseAllocation(db, orderId, by);
   await db.update(orders).set({ status: next }).where(eq(orders.id, orderId));
-  await event(db, orderId, "status", `Status: ${STATUS_LABELS[next]}`, by);
+  await orderEvent(db, orderId, "status", `Status: ${STATUS_LABELS[next]}`, by);
   if (next === "cancelled" || next === "closed") await closeOrderFollowUps(db, orderId, `Order ${next}`, by);
   if (next === "shipped") {
     await scheduleFollowUp(db, {
@@ -398,5 +398,5 @@ export async function setStatus(db: Db, orderId: number, next: OrderStatus, by: 
 
 export async function addNote(db: Db, orderId: number, message: string, by: string) {
   if (!message.trim()) throw new Error("Write a note first.");
-  await event(db, orderId, "note", message.trim(), by);
+  await orderEvent(db, orderId, "note", message.trim(), by);
 }
