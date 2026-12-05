@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth";
-import { endPortalSession, requireCustomer, startPortalSession } from "@/lib/portal-auth";
+import { endPortalSession, requireCustomerToAct, startPortalSession } from "@/lib/portal-auth";
 import { addScreening, approveApplication, rejectApplication, removeScreening, submitApplication } from "@/services/applications";
 import { authenticateCustomer, changeCustomerPassword } from "@/services/customer-users";
 import { placePortalEnquiry } from "@/services/customer-portal";
@@ -76,7 +76,7 @@ export async function portalLogoutAction() {
 }
 
 export async function portalPasswordAction(fd: FormData) {
-  const c = await requireCustomer({ allowPasswordChange: true });
+  const c = await requireCustomerToAct({ allowPasswordChange: true });
   const current = (fd.get("current") as string) ?? "";
   const next = (fd.get("next") as string) ?? "";
   if (next !== fd.get("confirm")) redirect("/portal/account?error=" + encodeURIComponent("The new passwords don't match."));
@@ -93,7 +93,7 @@ export async function portalPasswordAction(fd: FormData) {
 
 /** The planner's enquiry. The customer comes from the portal session; any id in the form is ignored. */
 export async function portalEnquiryAction(fd: FormData) {
-  const c = await requireCustomer();
+  const c = await requireCustomerToAct();
   const blends = fd.getAll("blend").map(String);
   const packs = fd.getAll("pack").map(String);
   const units = fd.getAll("units").map((u) => Number(String(u).replace(/,/g, "")));

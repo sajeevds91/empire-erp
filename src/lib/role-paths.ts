@@ -2,17 +2,36 @@ import type { Role } from "./session-token";
 
 /*
  * Where each role may go. Pure, so the proxy (edge) and pages share it.
- * Only the accounts role is fenced: finance, its own account page and the
- * file server. Everyone else is governed by page permissions as before.
+ * Director, sales, coordinator, taster and warehouse are governed by page
+ * permissions as before. The narrower roles are fenced to their own work,
+ * their account page and the file server.
  */
 
-const ACCOUNTS: RegExp[] = [/^\/finance(\/.*)?$/, /^\/account$/, /^\/api\/files\/.+$/, /^\/api\/quickbooks\/.+$/];
+const COMMON: RegExp[] = [/^\/account$/, /^\/api\/files\/.+$/];
+const under = (...roots: string[]) => roots.map((r) => new RegExp(`^${r}(\\/.*)?$`));
+
+const FENCES: Partial<Record<Role, RegExp[]>> = {
+  accounts: [...under("/finance", "/api/quickbooks")],
+  buyer: [...under("/lots", "/procurement", "/buying")],
+  planner: [...under("/production", "/planning", "/blends"), /^\/orders\/\d+$/],
+  factory: [...under("/factory", "/production/actuals", "/people/muster")],
+  quality: [...under("/quality", "/lots", "/samples")],
+};
+
+const HOME: Partial<Record<Role, string>> = {
+  accounts: "/finance",
+  buyer: "/lots",
+  planner: "/production",
+  factory: "/production/actuals",
+  quality: "/lots",
+};
 
 export function pathAllowed(role: Role, path: string): boolean {
-  if (role !== "accounts") return true;
-  return ACCOUNTS.some((r) => r.test(path));
+  const fence = FENCES[role];
+  if (!fence) return true;
+  return [...COMMON, ...fence].some((r) => r.test(path));
 }
 
 export function roleHome(role: Role): string {
-  return role === "accounts" ? "/finance" : "/";
+  return HOME[role] ?? "/";
 }

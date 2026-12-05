@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { roleHome } from "@/lib/role-paths";
+import { currentView } from "@/lib/view-server";
 import { can } from "@/lib/session-token";
 import { Flash } from "@/app/_ui/flash";
 import { AGE_COLORS, CashFlowChart, KiloFlow, MiniBars, StackBar } from "@/app/_ui/charts";
@@ -22,6 +25,10 @@ const FLOW_LINKS: Record<string, string> = { bought: "/lots", stock: "/lots", al
 export default async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const u = await requireUser();
+  // Previewing another team: their home is the dashboard.
+  const view = await currentView(u);
+  if (view?.kind === "customer") redirect("/portal");
+  if (view?.preview && roleHome(view.role) !== "/") redirect(roleHome(view.role));
   const db = await getDb();
   const finance = can(u.role, "viewFinance");
   const directors = can(u.role, "viewDirectors");

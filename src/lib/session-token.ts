@@ -7,8 +7,8 @@
 export const SESSION_COOKIE = "empire_session";
 export const SESSION_HOURS = 12;
 
-export type Role = "director" | "sales" | "coordinator" | "taster" | "warehouse" | "accounts";
-export const ROLES: Role[] = ["director", "sales", "coordinator", "taster", "warehouse", "accounts"];
+export type Role = "director" | "sales" | "coordinator" | "taster" | "warehouse" | "accounts" | "buyer" | "planner" | "factory" | "quality";
+export const ROLES: Role[] = ["director", "sales", "coordinator", "taster", "warehouse", "accounts", "buyer", "planner", "factory", "quality"];
 
 export interface SessionPayload {
   uid: number;
@@ -30,6 +30,16 @@ export interface PortalPayload {
   v: number;
   exp: number;
   aud: "portal";
+}
+
+export const PREVIEW_COOKIE = "empire_view";
+
+/** A director's "View as" choice: a role, or "customer:<id>". It changes what is shown, never what is allowed. */
+export interface PreviewPayload {
+  uid: number;
+  view: string;
+  exp: number;
+  aud: "preview";
 }
 
 /** The server's signing secret; also the root for the key that seals stored tokens. */
@@ -107,6 +117,16 @@ export async function verifyPortal(token: string | undefined): Promise<PortalPay
   return p && Number.isInteger(p.cuid) && Number.isInteger(p.cid) ? p : null;
 }
 
+/** "View as" previews only. */
+export async function signPreview(p: Omit<PreviewPayload, "exp" | "aud">, hours = SESSION_HOURS): Promise<string> {
+  return sign({ ...p, aud: "preview", exp: Math.floor(Date.now() / 1000) + hours * 3600 } satisfies PreviewPayload);
+}
+
+export async function verifyPreview(token: string | undefined): Promise<PreviewPayload | null> {
+  const p = await verify<PreviewPayload>(token, "preview");
+  return p && Number.isInteger(p.uid) && typeof p.view === "string" ? p : null;
+}
+
 /** What each role may do. Directors may do everything. */
 export const PERMISSIONS = {
   viewDirectors: ["director"],
@@ -114,18 +134,18 @@ export const PERMISSIONS = {
   editSettings: ["director"],
   uploadPnl: ["director"],
   overridePi: ["director"],
-  importAuction: ["director", "warehouse", "coordinator"],
-  recordQc: ["director", "warehouse", "taster"],
+  importAuction: ["director", "warehouse", "coordinator", "buyer"],
+  recordQc: ["director", "warehouse", "taster", "quality"],
   editBlends: ["director", "taster", "sales"],
   approveBlends: ["director", "taster"],
   editCustomers: ["director", "sales"],
   editOrders: ["director", "sales", "coordinator"],
   /** Order notes and follow-ups: every staff role but accounts. */
-  workOrders: ["director", "sales", "coordinator", "taster", "warehouse"],
-  allocateStock: ["director", "coordinator", "warehouse"],
+  workOrders: ["director", "sales", "coordinator", "taster", "warehouse", "buyer", "planner", "factory", "quality"],
+  allocateStock: ["director", "coordinator", "warehouse", "planner"],
   issuePi: ["director", "sales"],
-  editProduction: ["director", "coordinator", "warehouse"],
-  editProcurement: ["director", "coordinator", "warehouse"],
+  editProduction: ["director", "coordinator", "warehouse", "planner", "factory"],
+  editProcurement: ["director", "coordinator", "warehouse", "buyer"],
   editShipping: ["director", "coordinator"],
   viewFinance: ["director", "accounts"],
   viewQuickBooks: ["director", "accounts"],
@@ -134,7 +154,7 @@ export const PERMISSIONS = {
   editFinance: ["director"],
   viewPeople: ["director", "coordinator"],
   editPeople: ["director"],
-  recordMuster: ["director", "coordinator", "warehouse"],
+  recordMuster: ["director", "coordinator", "warehouse", "factory"],
   editLeads: ["director", "sales"],
   editCompliance: ["director"],
 } as const satisfies Record<string, readonly Role[]>;

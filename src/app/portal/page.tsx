@@ -41,7 +41,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
   const ports = [c.customer.destinationPort, ...ships.map((s) => s.to)].filter((p): p is string => !!p);
   const firstName = c.user.name.split(" ")[0];
   return (
-    <PortalChrome company={c.customer.name} person={c.user.name} current="/portal">
+    <PortalChrome preview={c.preview} company={c.customer.name} person={c.user.name} current="/portal">
       <div className="pt-head">
         <div>
           <h1>Hello, {firstName}</h1>

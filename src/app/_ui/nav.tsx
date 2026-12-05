@@ -25,7 +25,7 @@ function isActive(path: string, href: string) {
 }
 
 /** The app shell: grouped sidebar plus a slim top bar. The sidebar is a drawer below 960px. */
-export function Shell({ groups, top, children }: { groups: NavGroup[]; top: React.ReactNode; children: React.ReactNode }) {
+export function Shell({ groups, top, children, switcher, banner, home = "/" }: { groups: NavGroup[]; top: React.ReactNode; children: React.ReactNode; switcher?: React.ReactNode; banner?: React.ReactNode; home?: string }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
@@ -33,7 +33,8 @@ export function Shell({ groups, top, children }: { groups: NavGroup[]; top: Reac
   return (
     <div className="shell" data-open={open}>
       <nav className="side" aria-label="Main">
-        <Link href="/" className="brandmark">
+        {switcher}
+        <Link href={home} className="brandmark">
           <LeafMark />
           <span>
             <b>Empire Kenya</b>
@@ -63,7 +64,10 @@ export function Shell({ groups, top, children }: { groups: NavGroup[]; top: Reac
           <span className="crumb">{current ? `${current.group} / ${current.label}` : ""}</span>
           {top}
         </header>
-        <main id="main">{children}</main>
+        <main id="main">
+          {banner}
+          {children}
+        </main>
       </div>
       {open && <button className="link" aria-label="Close menu" onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, opacity: 0, zIndex: 15 }} />}
     </div>

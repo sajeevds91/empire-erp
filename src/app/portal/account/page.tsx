@@ -11,7 +11,7 @@ export default async function PortalAccount({ searchParams }: { searchParams: Pr
   const c = await requireCustomer({ allowPasswordChange: true });
   const first = c.user.mustChangePassword;
   return (
-    <PortalChrome company={c.customer.name} person={c.user.name} current="/portal/account">
+    <PortalChrome preview={c.preview} company={c.customer.name} person={c.user.name} current="/portal/account">
       <h1>{first ? "Choose your password" : "Your account"}</h1>
       {first && <p className="muted">You signed in with a one-time password. Choose your own to open the portal.</p>}
       <Flash sp={sp} />

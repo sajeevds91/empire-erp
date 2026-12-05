@@ -1,9 +1,16 @@
 import Link from "next/link";
 import { requireSignedIn } from "@/lib/auth";
 import { can, type Permission } from "@/lib/session-token";
-import { pathAllowed } from "@/lib/role-paths";
+import { pathAllowed, roleHome } from "@/lib/role-paths";
+import { currentView } from "@/lib/view-server";
+import { VIEWS, viewLabel } from "@/lib/views";
+import { getDb } from "@/db/client";
+import { customers } from "@/db/schema";
+import { asc } from "drizzle-orm";
 import { logout } from "@/app/actions/auth";
+import { clearViewAction, setViewAction } from "@/app/actions/view";
 import { Shell, type NavGroup } from "@/app/_ui/nav";
+import { ViewSwitcher } from "@/app/_ui/view-switcher";
 
 type Item = { href: string; label: string; perm?: Permission };
 
@@ -65,16 +72,47 @@ const NAV: { title: string; items: Item[] }[] = [
   },
 ];
 
-const ROLE_LABEL: Record<string, string> = { director: "Director", sales: "Sales", coordinator: "Coordinator", taster: "Taster", warehouse: "Warehouse", accounts: "Accounts" };
+const ROLE_LABEL: Record<string, string> = {
+  director: "Director",
+  sales: "Sales",
+  coordinator: "Coordinator",
+  taster: "Taster",
+  warehouse: "Warehouse",
+  accounts: "Accounts",
+  buyer: "Tea buyer",
+  planner: "Planner",
+  factory: "Factory",
+  quality: "Quality",
+};
 
 export default async function ErpLayout({ children }: { children: React.ReactNode }) {
   const u = await requireSignedIn();
-  const groups: NavGroup[] = NAV.map((g) => ({ title: g.title, items: g.items.filter((i) => (!i.perm || can(u.role, i.perm)) && pathAllowed(u.role, i.href)).map(({ href, label }) => ({ href, label })) })).filter(
+  const view = (await currentView(u))!;
+  // The menu follows the view; what each page allows still follows the user's own role.
+  const role = view.kind === "role" ? view.role : u.role;
+  const groups: NavGroup[] = NAV.map((g) => ({ title: g.title, items: g.items.filter((i) => (!i.perm || can(role, i.perm)) && pathAllowed(role, i.href)).map(({ href, label }) => ({ href, label })) })).filter(
     (g) => g.items.length,
   );
+  const isDirector = u.role === "director";
+  const custs = isDirector ? await (await getDb()).select({ id: customers.id, name: customers.name }).from(customers).orderBy(asc(customers.name)) : [];
+  const current = view.kind === "customer" ? `customer:${view.customerId}` : view.role;
   return (
     <Shell
       groups={groups}
+      home={roleHome(role)}
+      switcher={isDirector ? <ViewSwitcher action={setViewAction} current={current} roles={VIEWS.filter((v) => v.role).map(({ value, label }) => ({ value, label }))} customers={custs} /> : undefined}
+      banner={
+        view.preview ? (
+          <div className="previewbar" role="status">
+            <span>
+              Viewing as <b>{viewLabel(view)}</b>. You keep your own director rights; this changes what is shown, not what is allowed.
+            </span>
+            <form action={clearViewAction}>
+              <button className="secondary small">Back to director</button>
+            </form>
+          </div>
+        ) : undefined
+      }
       top={
         <div className="who">
           <Link href="/account">{u.name}</Link>

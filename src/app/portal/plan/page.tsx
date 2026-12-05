@@ -24,7 +24,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     })
     .filter((p) => p.cbmPerUnit > 0);
   return (
-    <PortalChrome company={c.customer.name} person={c.user.name} current="/portal/plan">
+    <PortalChrome preview={c.preview} company={c.customer.name} person={c.user.name} current="/portal/plan">
       <div className="pt-head">
         <div>
           <h1>Plan a container</h1>
