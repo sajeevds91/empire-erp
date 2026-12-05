@@ -24,7 +24,9 @@ async function open(): Promise<Db> {
     await migratePg(db, { migrationsFolder: MIGRATIONS });
     return db as unknown as Db;
   }
-  const dir = process.env.PGLITE_DIR ?? path.join(process.cwd(), "data", "pglite");
+  // Serverless hosts (Vercel) only allow writing to /tmp, and /tmp is wiped
+  // between instances: fine for a preview, never for real data.
+  const dir = process.env.PGLITE_DIR ?? (process.env.VERCEL ? "/tmp/pglite" : path.join(process.cwd(), "data", "pglite"));
   const client = new PGlite(dir);
   const db = drizzlePglite(client, { schema });
   await migratePglite(db, { migrationsFolder: MIGRATIONS });
@@ -32,6 +34,9 @@ async function open(): Promise<Db> {
 }
 
 const g = globalThis as unknown as { __empireDb?: Promise<Db> };
+
+/** True when data will not survive a restart: no DATABASE_URL on a serverless host. */
+export const usingTemporaryDatabase = () => !process.env.DATABASE_URL && !!process.env.VERCEL;
 
 /** Shared connection, opened and migrated once per process. */
 export function getDb(): Promise<Db> {

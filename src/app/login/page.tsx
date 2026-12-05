@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getDb } from "@/db/client";
+import { getDb, usingTemporaryDatabase } from "@/db/client";
 import { currentUser } from "@/lib/auth";
 import { countUsers, ensureBootstrapAdmin } from "@/services/users";
 import { login } from "@/app/actions/auth";
@@ -14,6 +14,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <div className="login card">
       <h1>Empire Kenya ERP</h1>
       {sp.error && <div className="msg error">{sp.error}</div>}
+      {usingTemporaryDatabase() && (
+        <div className="msg error">
+          Preview only: no DATABASE_URL is set, so data is kept in temporary storage and is lost when the server restarts.
+        </div>
+      )}
       {noUsers ? (
         <p>
           No accounts exist yet. Set <code>ADMIN_EMAIL</code> and <code>ADMIN_PASSWORD</code> in the server
