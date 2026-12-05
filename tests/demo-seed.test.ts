@@ -6,6 +6,9 @@ import { listOrders } from "@/services/orders";
 import { planningBoard } from "@/services/production";
 import { listShipments } from "@/services/shipping";
 import { receivables } from "@/services/finance";
+import { customerAccount } from "@/services/portal";
+import { customers } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 const TODAY = "2026-12-05";
 let db: Db;
@@ -44,5 +47,16 @@ describe("demo company", () => {
     expect(d.people.casualsToday).toBeGreaterThan(0);
     expect(d.compliance.length).toBeGreaterThan(0);
     expect(d.pnl).not.toBeNull();
+  });
+  it("shows a customer only their own shipments and invoices", async () => {
+    const [pk] = await db.select().from(customers).where(eq(customers.code, "DEMO-PK"));
+    const acc = await customerAccount(db, pk.id, TODAY);
+    const all = await listOrders(db);
+    expect(acc.shipments.length + acc.invoices.length).toBeGreaterThan(0);
+    const mine = new Set(all.filter((r) => r.order.customerId === pk.id).map((r) => r.order.orderNo));
+    for (const s of acc.shipments) for (const o of s.orders) expect(mine.has(o)).toBe(true);
+    for (const s of acc.shipments) if (s.status === "booked" || s.status === "loaded") expect(s.blNo).toBeNull();
+    expect(acc.balance).toBeCloseTo(acc.invoices.reduce((t, i) => t + i.balance, 0));
+    expect(Object.keys(acc.invoices[0] ?? {})).not.toContain("cost");
   });
 });
