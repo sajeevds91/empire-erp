@@ -40,6 +40,7 @@ const NAV: { title: string; items: Item[] }[] = [
       { href: "/production", label: "Production plan" },
       { href: "/production/actuals", label: "Plan vs actual" },
       { href: "/production/machines", label: "Machines and downtime" },
+      { href: "/quality", label: "Quality checks", perm: "recordQc" },
     ],
   },
   {

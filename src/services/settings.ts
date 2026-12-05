@@ -22,6 +22,8 @@ export const SETTING_DEFAULTS = {
   kesPerUsd: { rate: 129 } as { rate: number },
   /** Days with no action before an open order shows as unattended. */
   sales: { unattendedDays: 5 } as { unattendedDays: number },
+  /** Packed tea above this moisture can't be loaded. */
+  quality: { moistureMaxPct: 7 } as { moistureMaxPct: number },
 };
 
 export type CounterKind = "order" | "pi" | "shop" | "po" | "shipment" | "invoice";

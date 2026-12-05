@@ -72,9 +72,16 @@ export const lots = pgTable(
 
 export const qcRecords = pgTable("qc_records", {
   id: serial("id").primaryKey(),
-  lotId: integer("lot_id").notNull().references(() => lots.id),
+  /** intake: a lot as it arrives. pre_shipment: a packed shop order before it is loaded. */
+  stage: text("stage").notNull().default("intake"),
+  lotId: integer("lot_id").references(() => lots.id),
+  shopOrderId: integer("shop_order_id"),
   result: text("result").notNull(), // passed | failed | hold
   moisturePct: numeric("moisture_pct", { precision: 5, scale: 2, mode: "number" }),
+  appearance: text("appearance"),
+  liquor: text("liquor"),
+  /** Stored photo keys: the cup, the infused leaf and the dry leaf. */
+  photoKeys: jsonb("photo_keys").$type<{ cup?: string; infused?: string; dry?: string }>(),
   notes: text("notes"),
   by: text("by").notNull(),
   createdAt: createdAt(),

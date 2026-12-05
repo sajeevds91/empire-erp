@@ -20,6 +20,7 @@ import { round2, round3 } from "@/domain/money";
 import { createInvoice } from "./finance";
 import { orderEvent, setStatus } from "./orders";
 import { getSetting, nextNumber } from "./settings";
+import { loadingBlockers } from "./quality";
 
 export const SHIPMENT_FLOW = ["planned", "booked", "loaded", "shipped", "arrived"] as const;
 export const SHIPMENT_LABELS: Record<string, string> = { planned: "Planned", booked: "Booked", loaded: "Loaded", shipped: "Shipped", arrived: "Arrived" };
@@ -83,6 +84,12 @@ export async function recordDoc(db: Db, id: number, code: string, ref: string, b
   await db.update(shipments).set({ docs }).where(eq(shipments.id, id));
 }
 
+/** Packed tea goes nowhere without a passing pre-shipment check under today's moisture limit. */
+async function refuseOnQuality(db: Db, shipmentId: number, what: "load" | "ship") {
+  const blockers = await loadingBlockers(db, shipmentId);
+  if (blockers.length) throw new Error(`Not cleared to ${what}. Each packed job needs a passing pre-shipment check: ${blockers.join(" ")}`);
+}
+
 export async function setShipmentStatus(db: Db, id: number, next: "booked" | "loaded" | "arrived", today = todayIso()) {
   const s = await db.query.shipments.findFirst({ where: eq(shipments.id, id) });
   if (!s) throw new Error("Shipment not found.");
@@ -90,6 +97,7 @@ export async function setShipmentStatus(db: Db, id: number, next: "booked" | "lo
   if (s.status !== order[next]) throw new Error(`A shipment moves to ${SHIPMENT_LABELS[next].toLowerCase()} from ${SHIPMENT_LABELS[order[next]].toLowerCase()}.`);
   if (next === "booked" && !s.vessel) throw new Error("Enter the vessel before booking.");
   if (next === "loaded" && !s.containerNo) throw new Error("Enter the container number before loading.");
+  if (next === "loaded") await refuseOnQuality(db, id, "load");
   await db.update(shipments).set(next === "loaded" ? { status: next, loadedOn: today } : { status: next }).where(eq(shipments.id, id));
 }
 
@@ -106,6 +114,7 @@ export async function markShipped(db: Db, id: number, by: string, today = todayI
   if (!d.orders.length) throw new Error("Put at least one order on the shipment.");
   const notPacked = d.orders.filter((o) => o.order.status !== "packed");
   if (notPacked.length) throw new Error(`Not packed yet: ${notPacked.map((o) => o.order.orderNo).join(", ")}.`);
+  await refuseOnQuality(db, id, "ship");
   await db.update(shipments).set({ status: "shipped", shippedOn: today }).where(eq(shipments.id, id));
   const made = [];
   for (const o of d.orders) {

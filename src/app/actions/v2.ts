@@ -16,7 +16,7 @@ import {
 import { convertLead, ensureCompliancePeriod, markComplianceDone, reopenCompliance, saveLead, setLeadStage, type LeadStage } from "@/services/leads";
 import { addApplicant, recordMuster, saveEmployee, saveVacancy, setApplicantStage } from "@/services/people";
 import { createPo, markPoOrdered, receivePo, receivePoLine, savePackagingItem, saveSupplier, setBomLine, setItemPhoto } from "@/services/procurement";
-import { checkImage, fileStore, MAX_IMAGE_BYTES, safeKey } from "@/lib/files";
+import { storeUploadedPhoto } from "@/lib/photo-upload";
 import {
   createShopOrders,
   finishShopOrder,
@@ -451,17 +451,8 @@ export async function keepBalancerAction(fd: FormData) {
   }, "Balancer kept back.");
 }
 
-/** Reads an uploaded photo from the form, checks it is a real image, and stores it under the key parts. */
-async function storePhoto(fd: FormData, parts: string[]): Promise<string | null> {
-  const f = fd.get("photo");
-  if (!(f instanceof File) || f.size === 0) return null;
-  if (f.size > MAX_IMAGE_BYTES) throw new Error("Upload a JPG, PNG or WebP photo up to 8 MB.");
-  const bytes = new Uint8Array(await f.arrayBuffer());
-  const type = checkImage(bytes, f.type);
-  const key = safeKey([...parts, `${Date.now().toString(36)}`]);
-  await fileStore().put(key, bytes, type);
-  return key;
-}
+/** Reads the uploaded "photo" field, checks it is a real image, and stores it under the key parts. */
+const storePhoto = (fd: FormData, parts: string[]) => storeUploadedPhoto(fd, "photo", parts);
 
 export async function receiveLineAction(fd: FormData) {
   const u = await requireUser("editProcurement");

@@ -21,6 +21,7 @@ import {
   saveMachine,
   startShopOrder,
 } from "@/services/production";
+import { recordPreShipmentQc } from "@/services/quality";
 import { addOrderToShipment, createShipment, getShipment, markShipped, recordDoc, setShipmentStatus, updateShipment } from "@/services/shipping";
 
 const TODAY = BASE_DAY;
@@ -140,6 +141,9 @@ describe("shipping", () => {
     expect(detail.levy).toBeGreaterThan(0);
     expect(detail.levy).toBeCloseTo(detail.orders[0].lines[0].auctionValue * 0.008, 2);
 
+    // Packed tea needs a passing pre-shipment check under the moisture limit before it sails.
+    await expect(markShipped(db, sh.id, "t", TODAY)).rejects.toThrow(/pre-shipment check/);
+    await recordPreShipmentQc(db, { shopOrderId: s.id, result: "passed", moisturePct: 6, by: "t" });
     const invs = await markShipped(db, sh.id, "t", TODAY);
     expect(invs).toHaveLength(1);
     expect(invs[0]).toMatchObject({ amount: 400, dueOn: TODAY, status: "open" });

@@ -64,6 +64,13 @@
       "when": 1796487679855,
       "tag": "0008_quickbooks",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796493576946,
+      "tag": "0009_quality",
+      "breakpoints": true
     }
   ]
 }

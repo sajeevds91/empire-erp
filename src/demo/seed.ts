@@ -15,6 +15,7 @@ import { createShopOrders, finishShopOrder, logDowntime, releaseShopOrder, saveM
 import { addOrderToShipment, createShipment, markShipped, recordDoc, setShipmentStatus, updateShipment } from "@/services/shipping";
 import { GARDENS, seedBasics } from "./basics";
 import { EXPORT_DOCS } from "@/domain/finance";
+import { recordPreShipmentQc } from "@/services/quality";
 
 const BY = "demo data";
 
@@ -235,6 +236,23 @@ export async function seedDemo(db: Db, today = todayIso()) {
       await finishShopOrder(db, id, Math.round(s.kg * 0.993), BY, today);
     }
   };
+  // The quality team's pre-shipment check on each packed job, with photo keys the extras step fills in.
+  let reading = 0;
+  const cleared = async (orderId: number) => {
+    for (const id of await shopIds(orderId)) {
+      const s = (await db.query.shopOrders.findFirst({ where: eq(shopOrders.id, id) }))!;
+      const key = (kind: string) => `qc/${s.shopOrderNo.toLowerCase()}/${kind}`;
+      await recordPreShipmentQc(db, {
+        shopOrderId: id,
+        result: "passed",
+        moisturePct: [5.8, 6.1, 5.6, 6.4, 6.0][reading++ % 5],
+        appearance: "Black, even and well made; little fibre",
+        liquor: "Bright and coppery, brisk, good body",
+        photos: { cup: key("cup"), infused: key("infused"), dry: key("dry") },
+        by: "Quality team",
+      });
+    }
+  };
   const docs = async (shipmentId: number, skip: string[] = [], on = today) => {
     for (const d of EXPORT_DOCS) if (!skip.includes(d.code)) await recordDoc(db, shipmentId, d.code, `${d.code.slice(0, 3).toUpperCase()}-${shipmentId}${d.code.length}`, BY, on);
   };
@@ -244,6 +262,7 @@ export async function seedDemo(db: Db, today = todayIso()) {
   await toAllocated(o15);
   await addOrderToShipment(db, shp1.id, o15, BY);
   await finish(o15);
+  await cleared(o15);
   await updateShipment(db, shp1.id, { containerNo: "MSDU 104221-7", blNo: "BL-DEMO-0411" });
   await setShipmentStatus(db, shp1.id, "booked");
   await setShipmentStatus(db, shp1.id, "loaded", T(-41));
@@ -259,6 +278,7 @@ export async function seedDemo(db: Db, today = todayIso()) {
     await toAllocated(o);
     await addOrderToShipment(db, shp2.id, o, BY);
     await finish(o);
+    await cleared(o);
   }
   await updateShipment(db, shp2.id, { containerNo: "MRKU 558190-3", blNo: "BL-DEMO-0587" });
   await setShipmentStatus(db, shp2.id, "booked");
@@ -273,6 +293,7 @@ export async function seedDemo(db: Db, today = todayIso()) {
     await toAllocated(o);
     await addOrderToShipment(db, shp3.id, o, BY);
     await finish(o);
+    await cleared(o);
   }
   await updateShipment(db, shp3.id, { containerNo: "CMAU 220877-1" });
   await setShipmentStatus(db, shp3.id, "booked");

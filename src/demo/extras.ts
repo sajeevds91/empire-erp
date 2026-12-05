@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, like, lt } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { blendBalances, blends, customerPos, packagingItems, poLines, purchaseOrders, customers, customerUsers, invoices, machines, orderEvents, orderLines, orders, packSizes, productionLogs, settings, shipmentOrders, shipments, shopOrders, users } from "@/db/schema";
+import { blendBalances, blends, lots, customerPos, packagingItems, poLines, purchaseOrders, qcRecords, customers, customerUsers, invoices, machines, orderEvents, orderLines, orders, packSizes, productionLogs, settings, shipmentOrders, shipments, shopOrders, users } from "@/db/schema";
 import { addDays, todayIso } from "@/domain/dates";
 import { round2 } from "@/domain/money";
 import { kenyaCompanyId } from "@/services/company";
@@ -17,6 +17,7 @@ import { addScreening, approveApplication, recordQualification, rejectApplicatio
 import { createCustomerUser } from "@/services/customer-users";
 import { sampleSource } from "@/integrations/quickbooks/sample";
 import { syncQuickBooks } from "@/integrations/quickbooks/sync";
+import { recordPreShipmentQc } from "@/services/quality";
 
 const BY = "demo data";
 
@@ -45,6 +46,8 @@ export async function seedExtras(db: Db, today = todayIso(), store?: FileStore) 
   await once(db, "blend-balancers", () => balancerHistory(db, today));
   await once(db, "po-photos", () => poPhotos(db, today, store ?? fileStore()));
   await once(db, "customer-portal", () => portalProfiles(db, today));
+  await once(db, "quality-checks", () => qualityDemo(db, store ?? fileStore()));
+  await once(db, "quality-intake", () => intakeDemo(db, today));
   await portalLogins(db);
   await accountsLogin(db);
   await once(db, "qbo-sample-sync", async () => {
@@ -497,4 +500,75 @@ async function accountsLogin(db: Db) {
   if (!email || !password) return;
   if (await db.query.users.findFirst({ where: eq(users.email, email) })) return;
   await createUser(db, { email, name: "Grace Wanjiku", role: "accounts", password, mustChangePassword: false });
+}
+
+/** Tea photos stand-ins: the liquor in the cup, the infused leaf and the dry leaf. */
+const TEA_SWATCH: Record<string, [string, string]> = {
+  cup: ["#C27A2C", "#7A3D0C"],
+  infused: ["#8A5A2B", "#5C3A18"],
+  dry: ["#3B2E24", "#1F1812"],
+};
+
+/**
+ * Quality history: intake moisture on the checked lots, a pre-shipment check
+ * with photos on every packed job that has already been loaded, and the photo
+ * files for every pre-shipment check.
+ */
+/** Intake checks for the latest lots that arrived, dated a few days after their sale, and pre-shipment checks dated the day before cargo cut-off. */
+async function intakeDemo(db: Db, today: string) {
+  const have = new Set((await db.select().from(qcRecords)).filter((r) => r.stage === "intake").map((r) => r.lotId));
+  const arrived = (await db.select().from(lots).orderBy(asc(lots.saleDate), asc(lots.id))).filter((l) => l.qcStatus !== "pending" && !have.has(l.id)).slice(-24);
+  const at = (d: string) => new Date(`${d}T09:30:00+03:00`);
+  for (const [i, l] of arrived.entries()) {
+    const ok = l.qcStatus === "passed";
+    await db.insert(qcRecords).values({
+      stage: "intake",
+      lotId: l.id,
+      result: l.qcStatus,
+      moisturePct: ok ? [3.1, 3.4, 2.9, 3.6, 3.2, 3.8, 3.0, 4.1][i % 8] : 5.2,
+      appearance: ok ? "Black, even, well twisted" : "Uneven, some stalk",
+      liquor: ok ? "Bright, brisk" : "Dull, flat",
+      by: "Quality team",
+      createdAt: at(addDays(l.saleDate, 3)),
+    });
+  }
+  const pre = await db.select({ r: qcRecords, so: shopOrders }).from(qcRecords).innerJoin(shopOrders, eq(qcRecords.shopOrderId, shopOrders.id)).where(eq(qcRecords.stage, "pre_shipment"));
+  for (const { r, so } of pre) await db.update(qcRecords).set({ createdAt: at([addDays(so.cargoCutoffOn, -1), today].sort()[0]) }).where(eq(qcRecords.id, r.id));
+}
+
+async function qualityDemo(db: Db, store: FileStore) {
+  const intake = (await db.select().from(qcRecords)).filter((r) => r.stage === "intake" && r.moisturePct == null);
+  for (const [i, r] of intake.entries()) {
+    await db
+      .update(qcRecords)
+      .set({ moisturePct: [3.1, 3.4, 2.9, 3.6, 3.2, 3.8, 3.0][i % 7], appearance: r.result === "passed" ? "Black, even, well twisted" : "Uneven, some stalk", liquor: r.result === "passed" ? "Bright, brisk" : "Dull, flat" })
+      .where(eq(qcRecords.id, r.id));
+  }
+  const moved = await db
+    .select({ so: shopOrders })
+    .from(shopOrders)
+    .innerJoin(shipmentOrders, eq(shipmentOrders.orderId, shopOrders.orderId))
+    .innerJoin(shipments, eq(shipmentOrders.shipmentId, shipments.id))
+    .where(and(eq(shopOrders.status, "done"), inArray(shipments.status, ["loaded", "shipped", "arrived"])));
+  const checked = new Set((await db.select().from(qcRecords)).filter((r) => r.stage === "pre_shipment").map((r) => r.shopOrderId));
+  for (const [i, { so }] of moved.entries()) {
+    if (checked.has(so.id)) continue;
+    checked.add(so.id);
+    const key = (kind: string) => `qc/${so.shopOrderNo.toLowerCase()}/${kind}`;
+    await recordPreShipmentQc(db, {
+      shopOrderId: so.id,
+      result: "passed",
+      moisturePct: [5.9, 6.2, 5.7, 6.4, 6.0, 5.5][i % 6],
+      appearance: "Black, even and well made; little fibre",
+      liquor: "Bright and coppery, brisk, good body",
+      photos: { cup: key("cup"), infused: key("infused"), dry: key("dry") },
+      by: "Quality team",
+    });
+  }
+  for (const r of await db.select().from(qcRecords)) {
+    for (const [kind, key] of Object.entries(r.photoKeys ?? {})) {
+      const [base, dark] = TEA_SWATCH[kind] ?? TEA_SWATCH.dry;
+      await store.put(key, swatchPng(base, dark), "image/png");
+    }
+  }
 }

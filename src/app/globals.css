@@ -567,3 +567,24 @@ a.thumb:hover { outline: 2px solid var(--leaf); outline-offset: 1px; }
 .viewas select option, .viewas select optgroup { color: var(--ink, #1b1b1b); background: #fff; }
 .previewbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 16px; border-radius: 10px; background: #fbf1e4; border: 1px solid #e7c9a1; color: #5a3410; font-size: 14px; }
 .previewbar form { margin: 0; }
+
+/* Quality checks */
+.qc-due { display: grid; gap: 8px; }
+.qc-job { border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; }
+.qc-job > summary { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; cursor: pointer; }
+.qc-job > summary > span:first-child { flex: 1 1 260px; }
+.qc-job[open] > summary { margin-bottom: 8px; }
+.qc-photos label { flex: 1 1 160px; }
+.qc-chart { margin: 0; }
+.qc-chart svg { width: 100%; height: auto; display: block; }
+.qc-chart .gl { stroke: var(--rule); stroke-width: 1; }
+.qc-chart .tick { font-size: 11px; fill: var(--ink-3); }
+.qc-chart .limit { stroke: var(--bad, #A33A2B); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.qc-chart circle { stroke: var(--surface, #fff); stroke-width: 2; }
+.qc-chart circle.intake { fill: var(--leaf); }
+.qc-chart circle.pre { fill: var(--liquor); }
+.qc-chart circle.over { fill: var(--bad, #A33A2B); }
+.legend .dot { border-radius: 50%; }
+.legend .dot.intake { background: var(--leaf); }
+.legend .dot.pre { background: var(--liquor); }
+.legend .dash { width: 16px; height: 0; border-top: 2px dashed var(--bad, #A33A2B); border-radius: 0; vertical-align: 3px; }

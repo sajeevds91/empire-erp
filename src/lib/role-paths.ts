@@ -23,7 +23,7 @@ const HOME: Partial<Record<Role, string>> = {
   buyer: "/lots",
   planner: "/production",
   factory: "/production/actuals",
-  quality: "/lots",
+  quality: "/quality",
 };
 
 export function pathAllowed(role: Role, path: string): boolean {

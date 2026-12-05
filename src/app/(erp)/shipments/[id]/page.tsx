@@ -9,6 +9,7 @@ import { todayIso } from "@/domain/dates";
 import { EXPORT_DOCS } from "@/domain/finance";
 import { STATUS_LABELS, type OrderStatus } from "@/services/orders";
 import { listSuppliers } from "@/services/procurement";
+import { loadingBlockers } from "@/services/quality";
 import { getShipment, ordersReadyToShip, SHIPMENT_FLOW, SHIPMENT_LABELS } from "@/services/shipping";
 import { recordDocAction, shipmentOrderAction, shipmentStatusAction, updateShipmentAction } from "@/app/actions/v2";
 
@@ -26,8 +27,9 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
   const edit = can(u.role, "editShipping");
   const open = !["shipped", "arrived"].includes(s.status);
   const [ready, forwarders] = await Promise.all([open ? ordersReadyToShip(db) : Promise.resolve([]), listSuppliers(db, "forwarder")]);
+  const qcBlockers = open ? await loadingBlockers(db, s.id) : [];
   const notPacked = d.orders.filter((o) => o.order.status !== "packed");
-  const canShip = ["booked", "loaded"].includes(s.status) && d.missing.length === 0 && d.orders.length > 0 && notPacked.length === 0;
+  const canShip = ["booked", "loaded"].includes(s.status) && d.missing.length === 0 && d.orders.length > 0 && notPacked.length === 0 && qcBlockers.length === 0;
   const next = { planned: "booked", booked: "loaded", shipped: "arrived" }[s.status] as "booked" | "loaded" | "arrived" | undefined;
   const liable = d.orders.flatMap((o) => o.lines).filter((l) => !l.exempt);
   return (
@@ -182,16 +184,31 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
                       {d.missing.length > 0 && <li>{d.missing.length} export document{d.missing.length > 1 ? "s" : ""} still to record</li>}
                       {notPacked.length > 0 && <li>Not packed yet: {notPacked.map((o) => o.order.orderNo).join(", ")}</li>}
                       {d.orders.length === 0 && <li>No orders in the container</li>}
+                      {qcBlockers.map((b) => (
+                        <li key={b}>{b}</li>
+                      ))}
                     </ul>
                   )}
                   <button disabled={!canShip}>Mark shipped and raise invoices</button>
                 </form>
               ) : null}
+              {next === "loaded" && qcBlockers.length > 0 && (
+                <div className="small" style={{ marginTop: 12, color: "var(--warn)" }}>
+                  <p style={{ margin: 0 }}>
+                    Not cleared to load yet. <Link href="/quality">Record the pre-shipment checks</Link>.
+                  </p>
+                  <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                    {qcBlockers.map((b) => (
+                      <li key={b}>{b}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {next && (
                 <form action={shipmentStatusAction} style={{ marginTop: 12 }}>
                   <input type="hidden" name="id" value={s.id} />
                   <input type="hidden" name="next" value={next} />
-                  <button className={s.status === "booked" ? "secondary" : ""}>Mark {SHIPMENT_LABELS[next].toLowerCase()}</button>
+                  <button className={s.status === "booked" ? "secondary" : ""} disabled={next === "loaded" && qcBlockers.length > 0}>Mark {SHIPMENT_LABELS[next].toLowerCase()}</button>
                 </form>
               )}
               {s.status === "arrived" && <p className="muted">Arrived. Nothing left to do here.</p>}
