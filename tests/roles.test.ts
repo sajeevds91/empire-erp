@@ -12,7 +12,7 @@ describe("the accounts role", () => {
     for (const r of ["director", "sales", "coordinator", "taster", "warehouse"] as const) {
       expect(pathAllowed(r, "/orders")).toBe(true);
       expect(pathAllowed(r, "/finance/quickbooks")).toBe(true);
-      expect(roleHome(r)).toBe(r === "warehouse" ? "/warehouse" : "/");
+      expect(roleHome(r)).toBe(r === "warehouse" ? "/warehouse" : r === "sales" ? "/sales/my" : "/");
     }
   });
   it("can see finance and sync QuickBooks, but not manage the connection", () => {

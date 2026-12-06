@@ -20,6 +20,7 @@ const FENCES: Partial<Record<Role, RegExp[]>> = {
 
 const HOME: Partial<Record<Role, string>> = {
   warehouse: "/warehouse",
+  sales: "/sales/my",
   accounts: "/finance",
   buyer: "/buying",
   planner: "/production/board",

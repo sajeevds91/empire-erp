@@ -961,9 +961,20 @@ ul.legend li { display: inline-flex; align-items: center; }
 .floor-actions form { margin: 0; }
 .job-photo img { display: block; border-radius: 8px; border: 1px solid var(--rule); object-fit: cover; }
 @media (max-width: 760px) { .floor-machines { grid-template-columns: minmax(0, 1fr); } .crew-row { grid-template-columns: 1fr 1fr; } .crew-edit { grid-column: 1 / -1; } }
-.floor-stats { margin-bottom: 20px; }
+.floor-stats, .book-stats { margin-bottom: 20px; }
 .crew-row { align-items: start; }
 .crew-edit { align-self: end; }
 .floor-progress { display: grid; gap: 4px; }
 .floor-progress .track { display: block; height: 8px; border-radius: 999px; background: var(--sunk); overflow: hidden; }
 .floor-progress .fill { display: block; height: 100%; border-radius: 999px; background: var(--leaf); }
+
+/* Tables that become one card per row on a phone, each cell labelled. */
+@media (max-width: 640px) {
+  .stack-table .table-wrap { overflow: visible; }
+  .stack-table thead { display: none; }
+  .stack-table table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: auto; }
+  .stack-table tr { padding: 10px 12px; border-bottom: 1px solid var(--rule); }
+  .stack-table tr:last-child { border-bottom: 0; }
+  .stack-table td { border: 0; padding: 3px 0; text-align: left; }
+  .stack-table td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--ink-3); }
+}

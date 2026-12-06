@@ -63,6 +63,7 @@ const NAV: { title: string; icon: NavIcon; items: Item[] }[] = [
     title: "Sell",
     icon: "sell",
     items: [
+      { href: "/sales/my", label: "My customers" },
       { href: "/sales", label: "Sales team" },
       { href: "/leads", label: "Leads" },
       { href: "/customers", label: "Customers" },
