@@ -915,3 +915,34 @@ ul.legend li { display: inline-flex; align-items: center; }
 }
 
 .gap-panel { margin-top: 16px; }
+
+/* ---------- job board ---------- */
+.kanban { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: 12px; align-items: start; overflow-x: auto; padding-bottom: 8px; }
+.lane { background: var(--sunk); border: 1px solid var(--rule); border-radius: var(--r-panel); padding: 10px; min-height: 240px; transition: background 0.12s ease, border-color 0.12s ease; }
+.lane.over { border-color: var(--leaf); background: var(--leaf-wash); }
+.lane header { padding: 2px 4px 8px; }
+.lane h2 { margin: 0; font: 650 15px/1.2 var(--display); color: var(--leaf-ink); display: flex; align-items: center; gap: 8px; }
+.lane h2 .count { font: 600 12px var(--text); color: var(--ink-3); background: var(--surface); border: 1px solid var(--rule); border-radius: 999px; padding: 1px 8px; }
+.lane header p { margin: 2px 0 0; font-size: 12px; color: var(--ink-3); }
+.lane-blocked h2 { color: var(--bad); }
+.lane ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lane-empty { font-size: 13px; color: var(--ink-3); padding: 18px 6px; text-align: center; border: 1px dashed var(--rule-2); border-radius: 10px; }
+.job { background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--leaf); border-radius: 10px; padding: 9px 10px; display: grid; gap: 2px; font-size: 13px; cursor: grab; }
+.job[draggable="false"] { cursor: default; }
+.job:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.job.busy { opacity: 0.55; }
+.job.late { border-left-color: var(--bad); }
+.lane-blocked .job { border-left-color: var(--warn); }
+.lane-done .job { border-left-color: var(--rule-2); }
+.job-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.job-no { font-weight: 650; }
+.job-cust { color: var(--ink); font-weight: 600; }
+.job-what { color: var(--ink-2); }
+.job-meta { color: var(--ink-3); font-size: 12px; }
+.job-why { margin: 4px 0 0; padding: 6px 8px; border-radius: 8px; background: var(--warn-soft); color: var(--ink); font-size: 12px; list-style: none; }
+.job-why li + li { margin-top: 2px; }
+.job-move { margin-top: 4px; }
+.job-move summary { font-size: 12px; color: var(--ink-3); cursor: pointer; }
+.job-move form { margin-top: 6px; gap: 6px; }
+.job-move label { font-size: 12px; }
+@media (max-width: 760px) { .kanban { grid-template-columns: repeat(5, minmax(240px, 84vw)); scroll-snap-type: x mandatory; } .lane { scroll-snap-align: start; } }

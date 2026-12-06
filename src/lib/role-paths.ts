@@ -22,7 +22,7 @@ const HOME: Partial<Record<Role, string>> = {
   warehouse: "/warehouse",
   accounts: "/finance",
   buyer: "/buying",
-  planner: "/production",
+  planner: "/production/board",
   factory: "/production/actuals",
   quality: "/quality",
 };

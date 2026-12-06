@@ -27,7 +27,7 @@ export const WORK_CENTRES = { bulk_blending: "Bulk blending", tea_bagging: "Tea 
 export const DOWNTIME_REASONS = ["service", "changeover", "stock_count", "cleaning", "breakdown"] as const;
 export const SHOP_STATUS = { planned: "Planned", released: "Released", running: "Running", done: "Done" } as const;
 
-const centreFor = (productType: string) => (productType === "teabag" ? "tea_bagging" : "bulk_blending");
+export const centreFor = (productType: string) => (productType === "teabag" ? "tea_bagging" : "bulk_blending");
 
 const spec = (m: Machine): MachineSpec => m;
 
@@ -94,7 +94,7 @@ async function cutoffFor(db: Db, orderId: number, fallback: string) {
 }
 
 /** Least-loaded active machine in the right work centre. */
-async function pickMachine(db: Db, productType: string) {
+export async function pickMachine(db: Db, productType: string) {
   const ms = (await db.select().from(machines).where(and(eq(machines.workCentre, centreFor(productType)), eq(machines.active, true)))).filter(
     (m) => dailyCapacityKg(spec(m)) > 0,
   );

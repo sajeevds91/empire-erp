@@ -60,6 +60,9 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
         lede="Shop orders are planned back from each container's cargo cut-off, less a day for the Tea Board inspection. Downtime comes off capacity and the plan is worked out again whenever it is logged."
         actions={
           <>
+            <Link className="btn secondary" href="/production/board">
+              Job board
+            </Link>
             <Link className="btn secondary" href="/production/actuals">
               Plan vs actual
             </Link>

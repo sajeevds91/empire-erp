@@ -417,6 +417,10 @@ export const shopOrders = pgTable("shop_orders", {
   /** planned | released | running | done */
   status: text("status").notNull().default("planned"),
   late: boolean("late").notNull().default(false),
+  /** The planner held it on the job board, and why. */
+  holdReason: text("hold_reason"),
+  heldBy: text("held_by"),
+  heldAt: timestamp("held_at", { withTimezone: true }),
   kgOut: kg("kg_out"),
   lossPct: numeric("loss_pct", { precision: 6, scale: 2, mode: "number" }),
   startedAt: timestamp("started_at", { withTimezone: true }),
