@@ -13,7 +13,7 @@ const under = (...roots: string[]) => roots.map((r) => new RegExp(`^${r}(\\/.*)?
 const FENCES: Partial<Record<Role, RegExp[]>> = {
   accounts: [...under("/finance", "/api/quickbooks")],
   buyer: [...under("/lots", "/procurement", "/buying")],
-  planner: [...under("/production", "/planning", "/blends", "/warehouse"), /^\/orders\/\d+$/],
+  planner: [...under("/production", "/planning", "/blends", "/warehouse", "/procurement/inbound"), /^\/orders\/\d+$/],
   factory: [...under("/factory", "/production/actuals", "/people/muster", "/warehouse"), /^\/production\/\d+$/],
   quality: [...under("/quality", "/lots", "/samples", "/warehouse")],
 };

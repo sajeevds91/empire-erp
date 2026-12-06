@@ -5,8 +5,9 @@ import { can } from "@/lib/session-token";
 import { Flash } from "@/app/_ui/flash";
 import { kes, Meter, num, PageHead, Panel, Pill, shortDate, Stat, Table, Tabs } from "@/app/_ui/ui";
 import { todayIso } from "@/domain/dates";
+import { availableOn, CLEARANCE_LABEL, type Clearance } from "@/domain/inbound";
 import { allBoms, listPackaging, listPos, listSuppliers, PACKAGING_KINDS, SUPPLIER_KINDS } from "@/services/procurement";
-import { createPoAction, itemPhotoAction, poStepAction, receiveLineAction, savePackagingAction, saveSupplierAction, setBomAction } from "@/app/actions/v2";
+import { createPoAction, itemPhotoAction, poShippingAction, poStepAction, receiveLineAction, savePackagingAction, saveSupplierAction, setBomAction } from "@/app/actions/v2";
 
 export const metadata = { title: "Packaging and POs" };
 
@@ -114,6 +115,51 @@ function PoLines({ p, edit, today }: { p: PoRow; edit: boolean; today: string })
         </table>
       </div>
     </section>
+  );
+}
+
+/** Local or import, and an import's shipping. Import fields are ignored for a local order. */
+function ShippingFields({ po }: { po?: { sourcing: string; origin: string | null; port: string | null; shipDate: string | null; eta: string | null; clearance: string } }) {
+  return (
+    <>
+      <div className="row">
+        <label>
+          Bought
+          <select name="sourcing" defaultValue={po?.sourcing ?? "local"}>
+            <option value="local">Locally</option>
+            <option value="import">Imported</option>
+          </select>
+        </label>
+        <label>
+          Origin, if imported
+          <input name="origin" defaultValue={po?.origin ?? ""} placeholder="Ningbo, China" />
+        </label>
+        <label>
+          Port
+          <input name="port" defaultValue={po?.port ?? ""} placeholder="Mombasa" />
+        </label>
+      </div>
+      <div className="row">
+        <label>
+          Ship date
+          <input type="date" name="shipDate" defaultValue={po?.shipDate ?? ""} />
+        </label>
+        <label>
+          ETA at the port
+          <input type="date" name="eta" defaultValue={po?.eta ?? ""} />
+        </label>
+        <label>
+          Customs
+          <select name="clearance" defaultValue={po?.clearance ?? "pending"}>
+            {(Object.keys(CLEARANCE_LABEL) as Clearance[]).map((c) => (
+              <option key={c} value={c}>
+                {CLEARANCE_LABEL[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </>
   );
 }
 
@@ -293,7 +339,13 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
                   </td>
                   <td className="n">{kes(p.total)}</td>
                   <td className={`nowrap ${p.po.status === "ordered" && p.po.expectedOn && p.po.expectedOn < today ? "worse" : ""}`}>
-                    {p.po.status === "received" ? `Received ${shortDate(p.po.receivedOn)}` : shortDate(p.po.expectedOn)}
+                    {p.po.status === "received" ? `Received ${shortDate(p.po.receivedOn)}` : p.po.sourcing === "import" ? `Usable ${shortDate(availableOn(p.po))}` : shortDate(p.po.expectedOn)}
+                    {p.po.sourcing === "import" && (
+                      <div className="small muted po-ship">
+                        <Pill tone="info">Import</Pill> {p.po.origin} to {p.po.port}
+                        {p.po.shipDate ? `, shipped ${shortDate(p.po.shipDate)}` : ""}, ETA {shortDate(p.po.eta)}, {CLEARANCE_LABEL[p.po.clearance as Clearance] ?? p.po.clearance}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <Pill tone={p.po.status === "received" ? "good" : p.po.status === "ordered" ? "info" : ""}>{p.po.status === "draft" ? "Draft" : p.po.status === "ordered" ? "Ordered" : "Received"}</Pill>
@@ -311,6 +363,16 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
                         <a className="btn small" href={`#po-${p.po.id}`}>
                           Receive lines
                         </a>
+                      )}
+                      {p.po.status !== "received" && (
+                        <details className="more-form">
+                          <summary>Shipping</summary>
+                          <form action={poShippingAction} className="stack">
+                            <input type="hidden" name="id" value={p.po.id} />
+                            <ShippingFields po={p.po} />
+                            <button className="small">Save shipping</button>
+                          </form>
+                        </details>
                       )}
                     </td>
                   )}
@@ -360,6 +422,7 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
                     <input name="notes" />
                   </label>
                 </div>
+                <ShippingFields />
                 {[0, 1, 2].map((i) => (
                   <div className="row" key={i}>
                     <label style={{ flex: 2 }}>

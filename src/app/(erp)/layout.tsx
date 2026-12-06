@@ -53,6 +53,7 @@ const NAV: { title: string; icon: NavIcon; items: Item[] }[] = [
       { href: "/blends", label: "Blends" },
       { href: "/production/board", label: "Job board" },
       { href: "/factory", label: "Factory floor" },
+      { href: "/procurement/inbound", label: "Inbound vs plan" },
       { href: "/production", label: "Production plan" },
       { href: "/production/actuals", label: "Plan vs actual" },
       { href: "/production/machines", label: "Machines and downtime" },

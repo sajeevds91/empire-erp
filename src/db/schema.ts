@@ -503,6 +503,14 @@ export const purchaseOrders = pgTable("purchase_orders", {
   expectedOn: date("expected_on", { mode: "string" }),
   receivedOn: date("received_on", { mode: "string" }),
   currency: text("currency").notNull().default("KES"),
+  /** local | import. Imports carry where from, when shipped, the ETA, the port and customs. */
+  sourcing: text("sourcing").notNull().default("local"),
+  origin: text("origin"),
+  shipDate: date("ship_date", { mode: "string" }),
+  eta: date("eta", { mode: "string" }),
+  port: text("port"),
+  /** pending | lodged | cleared */
+  clearance: text("clearance").notNull().default("pending"),
   notes: text("notes"),
   createdBy: text("created_by").notNull(),
   createdAt: createdAt(),

@@ -57,6 +57,7 @@ export async function seedExtras(db: Db, today = todayIso(), store?: FileStore) 
   await once(db, "quality-intake", () => intakeDemo(db, today));
   await once(db, "buying", () => buyingDemo(db, today));
   await once(db, "warehouse", () => warehouseDemo(db, today));
+  await once(db, "imports", () => importsDemo(db, today));
   await portalLogins(db);
   await accountsLogin(db);
   await once(db, "qbo-sample-sync", async () => {
@@ -668,4 +669,14 @@ async function warehouseDemo(db: Db, today: string) {
   for (const so of (await db.select().from(shopOrders)).filter((x) => x.status === "done")) {
     for (let left = so.kg; left > 0; left -= 1000) await putAwayPallet(db, { kind: "packed", shopOrderId: so.id, qty: Math.min(1000, left) }, "seed", wh.id);
   }
+}
+
+/** The urgent tea bag tags come by sea: an import still to clear customs, so its job waits. */
+async function importsDemo(db: Db, today: string) {
+  const urgent = (await db.select().from(purchaseOrders)).find((p) => p.status === "ordered" && (p.notes ?? "").startsWith("Urgent: tags"));
+  if (!urgent) return;
+  await db
+    .update(purchaseOrders)
+    .set({ sourcing: "import", origin: "Ningbo, China", port: "Mombasa", shipDate: addDays(today, -25), eta: addDays(today, 3), clearance: "pending" })
+    .where(eq(purchaseOrders.id, urgent.id));
 }

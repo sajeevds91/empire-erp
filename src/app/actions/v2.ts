@@ -39,6 +39,7 @@ import {
 import { createBlendBalance } from "@/services/stock";
 import { finishWithPhoto, setCrewSize } from "@/services/factory";
 import { attempt, num, optStr, str } from "./util";
+import { checkImport, setImportDetails, type ImportDetails } from "@/services/inbound";
 
 const id = (fd: FormData, k = "id") => {
   const n = num(fd, k);
@@ -189,8 +190,33 @@ export async function createPoAction(fd: FormData) {
     const lines = [0, 1, 2]
       .map((i) => ({ itemId: num(fd, `item${i}`) ?? 0, qty: num(fd, `qty${i}`) ?? 0, unitCost: num(fd, `cost${i}`) ?? 0 }))
       .filter((l) => l.itemId && l.qty > 0);
-    await createPo(await getDb(), { supplierId: id(fd, "supplierId"), expectedOn: optStr(fd, "expectedOn"), notes: optStr(fd, "notes"), lines, by: u.email });
+    const db = await getDb();
+    const ship = importDetails(fd);
+    if (ship.sourcing === "import") checkImport(ship); // before the PO exists, so a bad import saves nothing
+    const po = await createPo(db, { supplierId: id(fd, "supplierId"), expectedOn: optStr(fd, "expectedOn"), notes: optStr(fd, "notes"), lines, by: u.email });
+    if (ship.sourcing === "import") await setImportDetails(db, po.id, ship);
   }, "Purchase order drafted.");
+}
+
+function importDetails(fd: FormData): ImportDetails {
+  return {
+    sourcing: str(fd, "sourcing") === "import" ? "import" : "local",
+    origin: optStr(fd, "origin") ?? null,
+    port: optStr(fd, "port") ?? null,
+    shipDate: optStr(fd, "shipDate") ?? null,
+    eta: optStr(fd, "eta") ?? null,
+    clearance: (str(fd, "clearance") || "pending") as ImportDetails["clearance"],
+  };
+}
+
+/** Local or import, and an import's shipping: origin, ship date, ETA, port and customs. */
+export async function poShippingAction(fd: FormData) {
+  await requireUser("editProcurement");
+  await attempt("/procurement?tab=pos", async () => {
+    const db = await getDb();
+    await setImportDetails(db, id(fd), importDetails(fd));
+    await refreshMaterials(db);
+  }, "Shipping details saved.");
 }
 
 export async function poStepAction(fd: FormData) {
