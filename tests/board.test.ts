@@ -37,7 +37,7 @@ describe("moves the board refuses", () => {
   it("only finishes a running job, with the kg packed out", () => {
     expect(checkMove(job(), "done", { kgOut: 100 })).toMatch(/running/);
     expect(checkMove(job({ status: "running" }), "done")).toMatch(/kg/);
-    expect(checkMove(job({ status: "running" }), "done", { kgOut: 100 })).toBeNull();
+    expect(checkMove(job({ status: "running" }), "done", { kgOut: 100, photo: true })).toBeNull();
   });
   it("won't send a running or released job back to planning", () => {
     expect(checkMove(job({ status: "running" }), "planned")).toMatch(/running/);

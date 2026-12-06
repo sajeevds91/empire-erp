@@ -265,17 +265,33 @@ export default async function ShopOrderPage({ params, searchParams }: { params: 
                 </form>
               )}
               {status === "running" && (
-                <form action={shopOrderAction} className="stack" style={{ marginTop: 16 }}>
+                <form action={shopOrderAction} className="stack" style={{ marginTop: 16 }} id="finish">
                   <input type="hidden" name="id" value={d.s.id} />
                   <input type="hidden" name="step" value="finish" />
                   <label>
                     Kg packed out
                     <input name="kgOut" type="number" step="0.001" defaultValue={d.s.kg} required />
                   </label>
+                  <label>
+                    Photo of the packed job
+                    <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required />
+                  </label>
                   <button className="secondary">Finish now and book the kg</button>
                 </form>
               )}
-              {status === "done" && <p className="muted">Done {when(d.s.finishedAt)}.</p>}
+              {status === "done" && (
+                <div className="stack">
+                  <p className="muted" style={{ margin: 0 }}>Done {when(d.s.finishedAt)}.</p>
+                  {d.s.completionPhoto ? (
+                    <a href={`/api/files/${d.s.completionPhoto}`} target="_blank" rel="noopener" className="job-photo">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/api/files/${d.s.completionPhoto}`} alt={`${d.s.shopOrderNo} as packed`} width={240} height={180} loading="lazy" />
+                    </a>
+                  ) : (
+                    <p className="small muted" style={{ margin: 0 }}>No photo: it finished when its shift logs reached the job’s kg.</p>
+                  )}
+                </div>
+              )}
               {status !== "done" && machines.length > 1 && (
                 <form action={shopOrderAction} className="inline" style={{ marginTop: 16 }}>
                   <input type="hidden" name="id" value={d.s.id} />

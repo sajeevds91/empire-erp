@@ -50,9 +50,10 @@ export function JobBoard({ cards, action, canMove }: { cards: BoardCard[]; actio
     set("reason", "");
     set("machineId", "");
     if (to === "done") {
-      const kg = window.prompt(`Kg packed out for ${card.no}?`, String(card.kg));
-      if (kg === null) return;
-      set("kgOut", kg);
+      // Finishing needs the kg and a photo of the packed job, so it happens on the job's page.
+      if (card.status === "running") window.location.href = `/production/${card.id}#finish`;
+      else window.alert("Only a running job can be finished.");
+      return;
     }
     if (to === "blocked") {
       const why = window.prompt(`Why hold ${card.no}?`);
@@ -188,10 +189,16 @@ export function JobBoard({ cards, action, canMove }: { cards: BoardCard[]; actio
                           </label>
                         )}
                         {c.status === "running" && (
-                          <label>
-                            Kg packed out, to finish
-                            <input name="kgOut" type="number" min="0" step="0.1" inputMode="decimal" />
-                          </label>
+                          <>
+                            <label>
+                              Kg packed out, to finish
+                              <input name="kgOut" type="number" min="0" step="0.1" inputMode="decimal" />
+                            </label>
+                            <label>
+                              Photo of the packed job, to finish
+                              <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
+                            </label>
+                          </>
                         )}
                         {c.status !== "running" && (
                           <label>

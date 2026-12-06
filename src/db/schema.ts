@@ -421,6 +421,8 @@ export const shopOrders = pgTable("shop_orders", {
   holdReason: text("hold_reason"),
   heldBy: text("held_by"),
   heldAt: timestamp("held_at", { withTimezone: true }),
+  /** Photo of the packed job, taken on the floor when it is finished. */
+  completionPhoto: text("completion_photo"),
   kgOut: kg("kg_out"),
   lossPct: numeric("loss_pct", { precision: 6, scale: 2, mode: "number" }),
   startedAt: timestamp("started_at", { withTimezone: true }),

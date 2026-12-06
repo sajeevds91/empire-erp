@@ -19,7 +19,6 @@ import { createPo, markPoOrdered, receivePo, receivePoLine, savePackagingItem, s
 import { storeUploadedPhoto } from "@/lib/photo-upload";
 import {
   createShopOrders,
-  finishShopOrder,
   logDowntime,
   logProduction,
   moveShopOrder,
@@ -38,6 +37,7 @@ import {
   updateShipment,
 } from "@/services/shipping";
 import { createBlendBalance } from "@/services/stock";
+import { finishWithPhoto, setCrewSize } from "@/services/factory";
 import { attempt, num, optStr, str } from "./util";
 
 const id = (fd: FormData, k = "id") => {
@@ -70,7 +70,7 @@ export async function shopOrderAction(fd: FormData) {
     const db = await getDb();
     if (step === "release") await releaseShopOrder(db, sid, u.email);
     else if (step === "start") await startShopOrder(db, sid, u.email);
-    else if (step === "finish") await finishShopOrder(db, sid, num(fd, "kgOut") ?? 0, u.email);
+    else if (step === "finish") await finishWithPhoto(db, { id: sid, kgOut: num(fd, "kgOut") ?? 0, photoKey: await storePhoto(fd, ["jobs", `job-${sid}`]), by: u.email });
     else if (step === "move") await moveShopOrder(db, sid, id(fd, "machineId"));
     else throw new Error("Unknown step.");
   }, { release: "Released to the floor; packaging issued.", start: "Started.", finish: "Finished and booked.", move: "Moved and re-planned." }[step] ?? "Saved.");
@@ -116,6 +116,14 @@ export async function saveMachineAction(fd: FormData) {
       active: fd.get("active") !== "off",
     });
   }, "Machine saved and the plan updated.");
+}
+
+/** The crew a machine needs per shift, set from the factory floor. */
+export async function crewSizeAction(fd: FormData) {
+  await requireUser("editProduction");
+  await attempt(back(fd, "/factory"), async () => {
+    await setCrewSize(await getDb(), id(fd, "machineId"), num(fd, "crewSize") ?? Number.NaN);
+  }, "Crew size saved.");
 }
 
 export async function logDowntimeAction(fd: FormData) {

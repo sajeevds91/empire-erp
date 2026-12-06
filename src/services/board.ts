@@ -4,7 +4,8 @@ import { blends, customers, machines, orders, packSizes, shopOrders } from "@/db
 import { todayIso } from "@/domain/dates";
 import { checkMove, LANE_LABEL, laneOf, type Lane } from "@/domain/board";
 import { orderEvent } from "./orders";
-import { centreFor, finishShopOrder, pickMachine, releaseShopOrder, replan, shopOrderBlockers, startShopOrder, type ShopOrder } from "./production";
+import { finishWithPhoto } from "./factory";
+import { centreFor, pickMachine, releaseShopOrder, replan, shopOrderBlockers, startShopOrder, type ShopOrder } from "./production";
 
 const boardJob = (s: ShopOrder, blockers: string[]) => ({ status: s.status, machineId: s.machineId, held: !!s.holdReason, blockers });
 
@@ -34,6 +35,8 @@ export interface BoardMove {
   machineId?: number;
   kgOut?: number;
   reason?: string;
+  /** Stored photo of the packed job; finishing needs one. */
+  photoKey?: string | null;
   by: string;
 }
 
@@ -59,7 +62,7 @@ export async function moveOnBoard(db: Db, mv: BoardMove, today = todayIso()) {
   // Changing machine within Planned is a move too.
   const machineChange = mv.to === "planned" && from === "planned" && machine && machine.id !== s.machineId;
   if (!machineChange) {
-    const why = checkMove(boardJob(s, blockers), mv.to, { kgOut: mv.kgOut, reason: mv.reason });
+    const why = checkMove(boardJob(s, blockers), mv.to, { kgOut: mv.kgOut, reason: mv.reason, photo: !!mv.photoKey });
     if (why) throw new Error(why);
   } else if (s.status !== "planned") {
     throw new Error("Its packaging is already issued to that machine, so it can't change machine now.");
@@ -84,7 +87,7 @@ export async function moveOnBoard(db: Db, mv: BoardMove, today = todayIso()) {
       await startShopOrder(db, s.id, mv.by, today);
       break;
     case "done":
-      await finishShopOrder(db, s.id, mv.kgOut!, mv.by, today);
+      await finishWithPhoto(db, { id: s.id, kgOut: mv.kgOut!, photoKey: mv.photoKey ?? null, by: mv.by }, today);
       note += `, ${mv.kgOut} kg packed`;
       break;
     case "blocked":

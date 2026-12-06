@@ -14,7 +14,7 @@ const FENCES: Partial<Record<Role, RegExp[]>> = {
   accounts: [...under("/finance", "/api/quickbooks")],
   buyer: [...under("/lots", "/procurement", "/buying")],
   planner: [...under("/production", "/planning", "/blends", "/warehouse"), /^\/orders\/\d+$/],
-  factory: [...under("/factory", "/production/actuals", "/people/muster", "/warehouse")],
+  factory: [...under("/factory", "/production/actuals", "/people/muster", "/warehouse"), /^\/production\/\d+$/],
   quality: [...under("/quality", "/lots", "/samples", "/warehouse")],
 };
 
@@ -23,7 +23,7 @@ const HOME: Partial<Record<Role, string>> = {
   accounts: "/finance",
   buyer: "/buying",
   planner: "/production/board",
-  factory: "/production/actuals",
+  factory: "/factory",
   quality: "/quality",
 };
 

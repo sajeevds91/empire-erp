@@ -946,3 +946,24 @@ ul.legend li { display: inline-flex; align-items: center; }
 .job-move form { margin-top: 6px; gap: 6px; }
 .job-move label { font-size: 12px; }
 @media (max-width: 760px) { .kanban { grid-template-columns: repeat(5, minmax(240px, 84vw)); scroll-snap-type: x mandatory; } .lane { scroll-snap-align: start; } }
+
+/* ---------- factory floor ---------- */
+.floor-machines { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.crew-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; padding-bottom: 12px; border-bottom: 1px solid var(--rule); margin-bottom: 12px; }
+.crew-row > div { display: grid; gap: 2px; }
+.crew-n { font: 650 28px/1.1 var(--display); color: var(--leaf-ink); }
+.crew-edit { display: flex; align-items: end; gap: 6px; }
+.crew-edit input { width: 72px; }
+.floor-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.floor-jobs > li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); }
+.floor-job-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.floor-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.floor-actions form { margin: 0; }
+.job-photo img { display: block; border-radius: 8px; border: 1px solid var(--rule); object-fit: cover; }
+@media (max-width: 760px) { .floor-machines { grid-template-columns: minmax(0, 1fr); } .crew-row { grid-template-columns: 1fr 1fr; } .crew-edit { grid-column: 1 / -1; } }
+.floor-stats { margin-bottom: 20px; }
+.crew-row { align-items: start; }
+.crew-edit { align-self: end; }
+.floor-progress { display: grid; gap: 4px; }
+.floor-progress .track { display: block; height: 8px; border-radius: 999px; background: var(--sunk); overflow: hidden; }
+.floor-progress .fill { display: block; height: 100%; border-radius: 999px; background: var(--leaf); }

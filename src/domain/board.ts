@@ -39,7 +39,7 @@ export function laneOf(j: BoardJob): Lane {
 }
 
 /** Why the move can't happen, or null when it can. */
-export function checkMove(j: BoardJob, to: Lane, opts: { kgOut?: number; reason?: string } = {}): string | null {
+export function checkMove(j: BoardJob, to: Lane, opts: { kgOut?: number; reason?: string; photo?: boolean } = {}): string | null {
   const from = laneOf(j);
   if (j.status === "done") return "That job is done, so it stays in Done.";
   if (from === to) return `It's already in ${LANE_LABEL[to]}.`;
@@ -60,6 +60,7 @@ export function checkMove(j: BoardJob, to: Lane, opts: { kgOut?: number; reason?
     case "done":
       if (j.status !== "running") return "Only a running job can be finished.";
       if (!(opts.kgOut && opts.kgOut > 0)) return "Enter the kg packed out to finish it.";
+      if (!opts.photo) return "Add a photo of the packed job to finish it.";
       return null;
     case "blocked":
       if (j.status === "running") return "A running job can't be held. Log downtime on its machine instead.";
