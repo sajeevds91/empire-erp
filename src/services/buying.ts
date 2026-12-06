@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { tryPutAwayLot } from "./warehouse";
 import type { Db } from "@/db/client";
-import { lots, orders, purchaseRequests, stockMovements, teaStandards } from "@/db/schema";
+import { blendComponents, lots, orderAllocations, orderLines, orders, purchaseRequests, stockMovements, teaStandards } from "@/db/schema";
 import { landedCost } from "@/domain/auction";
 import { kenyaCompanyId } from "./company";
 import { getSetting } from "./settings";
@@ -59,6 +59,28 @@ async function postLot(tx: Tx | Db, r: PurchaseRequest, by: string) {
   return lot.id;
 }
 
+/**
+ * Kg of a standard an order still needs: its lines' blend share of that standard, less what is
+ * already allocated to it from that standard and what has been bought for it already.
+ */
+export async function orderNeedKg(db: Db, orderId: number, standardId: number) {
+  const ls = await db.select().from(orderLines).where(eq(orderLines.orderId, orderId));
+  if (!ls.length) return 0;
+  const comps = await db.select().from(blendComponents).where(and(inArray(blendComponents.blendId, ls.map((l) => l.blendId)), eq(blendComponents.standardId, standardId)));
+  const need = ls.reduce((t, l) => t + comps.filter((c) => c.blendId === l.blendId).reduce((u, c) => u + (l.kg * c.percent) / 100, 0), 0);
+  const allocated = await db
+    .select({ kg: orderAllocations.kg })
+    .from(orderAllocations)
+    .innerJoin(lots, eq(orderAllocations.lotId, lots.id))
+    .where(and(inArray(orderAllocations.orderLineId, ls.map((l) => l.id)), eq(lots.standardId, standardId)));
+  const bought = await db
+    .select({ kg: purchaseRequests.kg })
+    .from(purchaseRequests)
+    .where(and(eq(purchaseRequests.orderId, orderId), eq(purchaseRequests.standardId, standardId), inArray(purchaseRequests.status, ["posted", "approved"])));
+  const sum = (xs: { kg: number }[]) => xs.reduce((t, x) => t + x.kg, 0);
+  return Math.max(0, Math.round((need - sum(allocated) - sum(bought)) * 1000) / 1000);
+}
+
 /** A buy for an order posts at once. A buy for stock waits for a director and posts nothing until then. */
 export async function requestPurchase(db: Db, input: PurchaseInput, by: string) {
   if (input.purpose !== "order" && input.purpose !== "stock") throw new Error("Say whether this is for an order or for stock.");
@@ -73,6 +95,9 @@ export async function requestPurchase(db: Db, input: PurchaseInput, by: string) 
     if (!o) throw new Error("Choose the order this tea is for.");
     if (!BUYABLE_ORDER.includes(o.status)) throw new Error("That order is no longer open.");
   }
+  // A buy for an order posts at once only for a standard the order's blends use, and up to what the
+  // order still needs of it. Anything else is a buy for stock in effect, so a director decides.
+  const direct = input.purpose === "order" && input.kg <= (await orderNeedKg(db, input.orderId!, std.id)) + 1e-6;
   const saleNo = input.saleNo?.trim() || null;
   const broker = input.broker?.trim() || null;
   const brokerLot = input.brokerLot?.trim() || null;
@@ -99,11 +124,11 @@ export async function requestPurchase(db: Db, input: PurchaseInput, by: string) 
         kg: input.kg,
         pricePerKg: input.pricePerKg,
         notes: input.notes?.trim() || null,
-        status: input.purpose === "order" ? "posted" : "pending",
+        status: direct ? "posted" : "pending",
         requestedBy: by,
       })
       .returning();
-    if (r.purpose !== "order") return r;
+    if (!direct) return r;
     const lotId = await postLot(tx, r, by);
     const [done] = await tx.update(purchaseRequests).set({ lotId }).where(eq(purchaseRequests.id, r.id)).returning();
     return done;

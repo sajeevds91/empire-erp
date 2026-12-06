@@ -25,7 +25,7 @@ describe("new roles", () => {
 
   it("new roles get only the permissions for their work", () => {
     expect(can("quality", "recordQc")).toBe(true);
-    expect(can("buyer", "importAuction")).toBe(true);
+    expect(can("buyer", "importAuction")).toBe(false); // it posts lots at cost, so a buyer goes through approval
     expect(can("planner", "editProduction")).toBe(true);
     expect(can("factory", "recordMuster")).toBe(true);
     for (const r of ["buyer", "planner", "factory", "quality"] as const) {

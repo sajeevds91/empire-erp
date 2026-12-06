@@ -134,7 +134,7 @@ export const PERMISSIONS = {
   editSettings: ["director"],
   uploadPnl: ["director"],
   overridePi: ["director"],
-  importAuction: ["director", "warehouse", "coordinator", "buyer"],
+  importAuction: ["director", "warehouse", "coordinator"],
   recordQc: ["director", "warehouse", "taster", "quality"],
   editBlends: ["director", "taster", "sales"],
   approveBlends: ["director", "taster"],

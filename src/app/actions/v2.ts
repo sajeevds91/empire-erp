@@ -95,6 +95,7 @@ export async function logProductionAction(fd: FormData) {
       downtimeReason: str(fd, "downtimeReason"),
       notes: str(fd, "notes"),
       by: u.email,
+      photoKey: await storePhoto(fd, ["jobs", `job-${sid}`]),
     });
   }, "Shift logged.");
 }

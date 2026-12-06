@@ -24,6 +24,7 @@ import { costBlendById } from "./blends";
 import { toFifoLot } from "./lots";
 import { closeOrderFollowUps, scheduleFollowUp } from "./follow-ups";
 import { getSetting, nextNumber } from "./settings";
+import { pickFromPallets, tryPutAwayLot } from "./warehouse";
 
 export const ORDER_FLOW = [
   "enquiry",
@@ -401,6 +402,7 @@ export async function allocateOrder(db: Db, orderId: number, by: string) {
         .where(eq(lots.id, p.lotId));
       await tx.insert(stockMovements).values({ lotId: p.lotId, kind: "issue", kg: -p.kg, orderId, by, reason: d.order.orderNo });
     }
+    for (const lotId of new Set(planned.map((p) => p.lotId))) await pickFromPallets(tx, lotId, by, `Issued to ${d.order.orderNo}`);
     await tx.update(orders).set({ status: "allocated" }).where(eq(orders.id, orderId));
     const totalKg = round3(planned.reduce((s, p) => s + p.kg, 0));
     await orderEvent(t, orderId, "allocation", `Allocated ${totalKg} kg from ${new Set(planned.map((p) => p.lotId)).size} lots (FIFO)`, by);
@@ -421,6 +423,8 @@ export async function releaseAllocation(db: Db, orderId: number, by: string) {
       await tx.insert(stockMovements).values({ lotId: a.lotId, kind: "release", kg: a.kg, orderId, by, reason: d.order.orderNo });
       await tx.delete(orderAllocations).where(eq(orderAllocations.id, a.id));
     }
+    // Tea back from the order goes back on the racks; a full warehouse leaves it to put away.
+    for (const lotId of new Set(d.allocations.map(({ a }) => a.lotId))) await tryPutAwayLot(tx, lotId, by);
     await tx.update(orders).set({ status: "pi_issued" }).where(eq(orders.id, orderId));
   });
   await orderEvent(db, orderId, "allocation", "Allocation released back to stock", by);

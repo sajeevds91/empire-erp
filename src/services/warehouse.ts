@@ -162,6 +162,25 @@ export async function putAwayLot(db: Conn, lotId: number, by: string, warehouseI
   return out;
 }
 
+/**
+ * Takes tea issued to an order off its lot's pallets, smallest pallet first, so the racks
+ * hold what the lot's stock says and a later count doesn't take the same kg off again.
+ */
+export async function pickFromPallets(db: Conn, lotId: number, by: string, reason: string) {
+  const lot = await db.query.lots.findFirst({ where: eq(lots.id, lotId) });
+  if (!lot) return;
+  const ps = (await db.select().from(pallets).where(eq(pallets.lotId, lotId))).sort((a, b) => a.qty - b.qty || b.id - a.id);
+  let over = round2(ps.reduce((t, p) => t + p.qty, 0) - lot.remainingKg);
+  for (const p of ps) {
+    if (over <= 0.0005) break;
+    const take = Math.min(p.qty, over);
+    if (take >= p.qty - 0.0005) await db.delete(pallets).where(eq(pallets.id, p.id));
+    else await db.update(pallets).set({ qty: round2(p.qty - take) }).where(eq(pallets.id, p.id));
+    await logMove(db, { palletId: p.id, kind: "issued", from: p, reason: `${reason}, ${round2(take)} kg`, by });
+    over = round2(over - take);
+  }
+}
+
 /** Best effort after a purchase: a full or missing warehouse leaves the lot in "to put away". */
 export async function tryPutAwayLot(db: Conn, lotId: number, by: string) {
   try {

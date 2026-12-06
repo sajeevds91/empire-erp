@@ -215,10 +215,19 @@ describe("warehouse with the demo stock", () => {
   });
 
   it("a buy for an order goes straight onto the racks", async () => {
-    const std = (await db.select().from(teaStandards))[0];
-    const { buyableOrders, requestPurchase } = await import("@/services/buying");
-    const [order] = await buyableOrders(db);
-    const r = await requestPurchase(db, { purpose: "order", orderId: order.id, standardId: std.id, saleDate: TODAY, kg: 1500, pricePerKg: 3 }, "Buyer");
+    const { buyableOrders, orderNeedKg, requestPurchase } = await import("@/services/buying");
+    // A standard an open order still needs at least 1,500 kg of, so the buy posts without approval.
+    let pick: { orderId: number; standardId: number } | null = null;
+    for (const o of await buyableOrders(db)) {
+      for (const std of await db.select().from(teaStandards)) {
+        if ((await orderNeedKg(db, o.id, std.id)) >= 1500) pick = { orderId: o.id, standardId: std.id };
+        if (pick) break;
+      }
+      if (pick) break;
+    }
+    expect(pick).not.toBeNull();
+    const r = await requestPurchase(db, { purpose: "order", orderId: pick!.orderId, standardId: pick!.standardId, saleDate: TODAY, kg: 1500, pricePerKg: 3 }, "Buyer");
+    expect(r.status).toBe("posted");
     const lotId = r.lotId!;
     const ps = await db.select().from(pallets).where(eq(pallets.lotId, lotId));
     expect(ps.map((p) => p.qty).sort()).toEqual([1000, 500]);

@@ -13,7 +13,7 @@ import { flagPositionAction, movePalletAction, putAwayAction } from "@/app/actio
 
 export const metadata = { title: "Warehouse" };
 
-const MOVE_KIND: Record<string, string> = { put_away: "Put away", move: "Moved", count: "Stock count", removed: "Taken off" };
+const MOVE_KIND: Record<string, string> = { put_away: "Put away", move: "Moved", count: "Stock count", removed: "Taken off", issued: "Issued to an order" };
 
 export default async function WarehousePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;

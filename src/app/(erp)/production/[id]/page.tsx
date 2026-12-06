@@ -186,6 +186,12 @@ export default async function ShopOrderPage({ params, searchParams }: { params: 
           )}
         </div>
         <div>
+          {d.s.holdReason && d.s.status !== "done" && (
+            <div className="msg error">
+              <b>On hold.</b> {d.s.holdReason}
+              <div className="small">Held by {d.s.heldBy ?? "the planner"}. Clear the hold on the job board before releasing, starting or logging it.</div>
+            </div>
+          )}
           {d.blockers.length > 0 && (
             <div className="msg error">
               <b>Can&apos;t release yet.</b>
@@ -258,9 +264,13 @@ export default async function ShopOrderPage({ params, searchParams }: { params: 
                       </select>
                     </label>
                   </div>
+                  <label>
+                    Photo of the packed job, if this shift finishes it
+                    <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
+                  </label>
                   <button>Log the shift</button>
                   <p className="small muted" style={{ margin: 0 }}>
-                    The first log starts the run. Once the logs reach {kg(d.s.kg)} the job is finished with that kg.
+                    The first log starts the run. When the logs reach {kg(d.s.kg)}, a photo with that shift finishes the job; without one it stays running until it&apos;s finished below.
                   </p>
                 </form>
               )}
@@ -288,7 +298,7 @@ export default async function ShopOrderPage({ params, searchParams }: { params: 
                       <img src={`/api/files/${d.s.completionPhoto}`} alt={`${d.s.shopOrderNo} as packed`} width={240} height={180} loading="lazy" />
                     </a>
                   ) : (
-                    <p className="small muted" style={{ margin: 0 }}>No photo: it finished when its shift logs reached the job’s kg.</p>
+                    <p className="small muted" style={{ margin: 0 }}>No photo: it finished before photos were required.</p>
                   )}
                 </div>
               )}

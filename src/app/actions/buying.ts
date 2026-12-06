@@ -30,7 +30,12 @@ export async function purchaseAction(fd: FormData) {
         },
         u.name || u.email,
       );
-      msg = r.status === "posted" ? "Bought for the order and booked into stock." : "Sent to a director for approval. Nothing is booked until it is approved.";
+      msg =
+        r.status === "posted"
+          ? "Bought for the order and booked into stock."
+          : purpose === "order"
+            ? "That's more than the order still needs of this standard, or its blends don't use it, so it went to a director for approval. Nothing is booked until it is approved."
+            : "Sent to a director for approval. Nothing is booked until it is approved.";
       return `${back}&ok=${encodeURIComponent(msg)}`;
     },
   );

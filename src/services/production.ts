@@ -164,6 +164,11 @@ export async function refreshMaterials(db: Db, today = todayIso()) {
   }
 }
 
+/** A job the planner held on the board can't be released, started or logged until the hold is cleared. */
+function refuseIfHeld(s: ShopOrder) {
+  if (s.holdReason) throw new Error(`${s.shopOrderNo} is on hold: ${s.holdReason}. Clear the hold on the job board first.`);
+}
+
 /** Why a shop order can't be released yet (empty when it can). */
 export async function shopOrderBlockers(db: Db, s: ShopOrder, today = todayIso()) {
   const out: string[] = [];
@@ -178,6 +183,7 @@ export async function releaseShopOrder(db: Db, id: number, by: string, today = t
   const s = await db.query.shopOrders.findFirst({ where: eq(shopOrders.id, id) });
   if (!s) throw new Error("Shop order not found.");
   if (s.status !== "planned") throw new Error("Only a planned shop order can be released.");
+  refuseIfHeld(s);
   const blockers = await shopOrderBlockers(db, s, today);
   if (blockers.length) throw new Error(`Can't release ${s.shopOrderNo}: ${blockers.join(" ")}`);
   await consumeMaterials(db, s.packSizeId, s.units);
@@ -190,6 +196,7 @@ export async function startShopOrder(db: Db, id: number, by: string, today = tod
   const s = await db.query.shopOrders.findFirst({ where: eq(shopOrders.id, id) });
   if (!s) throw new Error("Shop order not found.");
   if (s.status !== "released") throw new Error("Release the shop order before starting it.");
+  refuseIfHeld(s);
   await db.update(shopOrders).set({ status: "running", startedAt: new Date() }).where(eq(shopOrders.id, id));
   const o = await db.query.orders.findFirst({ where: eq(orders.id, s.orderId) });
   if (o?.status === "allocated") {
@@ -227,8 +234,10 @@ function nairobi(t: string) {
 export const SHIFTS = { day: "Day", night: "Night" } as const;
 
 /**
- * Logs a shift's work on a shop order. The first log starts a released job;
- * once the logs add up to the job's kg it is finished with that kg out.
+ * Logs a shift's work on a shop order. The first log starts a released job.
+ * Once the logs add up to the job's kg it is finished with that kg out, but
+ * only if this log carries a photo of the packed job; without one the job
+ * stays running until someone finishes it with a photo.
  */
 export async function logProduction(
   db: Db,
@@ -243,6 +252,8 @@ export async function logProduction(
     downtimeReason?: string;
     notes?: string;
     by: string;
+    /** Stored photo of the packed job, for the log that finishes it. */
+    photoKey?: string | null;
   },
   today = todayIso(),
 ) {
@@ -256,6 +267,7 @@ export async function logProduction(
   if (down >= runMinutes) throw new Error("Downtime can't be longer than the run.");
   if (!(input.kgDone >= 0)) throw new Error("Enter the kg done, 0 or more.");
   if (!["released", "running"].includes(s.status)) throw new Error("Only a released or running shop order can be logged.");
+  refuseIfHeld(s);
   const before = (await db.select({ kg: productionLogs.kgDone }).from(productionLogs).where(eq(productionLogs.shopOrderId, s.id))).reduce((t, l) => t + l.kg, 0);
   const left = round3(s.kg - before);
   if (before + input.kgDone > s.kg * MAX_OVER_RUN) throw new Error(`That is more than this shop order has left: ${Math.max(0, left)} of ${s.kg} kg. Check the kg done.`);
@@ -283,8 +295,14 @@ export async function logProduction(
   const logs = await db.select().from(productionLogs).where(eq(productionLogs.shopOrderId, s.id));
   const total = round3(logs.reduce((t, l) => t + l.kgDone, 0));
   await orderEvent(db, s.orderId, "note", `${s.shopOrderNo}: ${input.kgDone} kg logged (${SHIFTS[input.shift]} shift ${input.workDate}), ${total} of ${s.kg} kg done`, input.by);
-  if (total >= s.kg) await completeShopOrder(db, { ...s, status: "running" }, total, input.by, today, end);
-  else await replan(db, today);
+  if (total >= s.kg && input.photoKey) {
+    await completeShopOrder(db, { ...s, status: "running" }, total, input.by, today, end);
+    await db.update(shopOrders).set({ completionPhoto: input.photoKey }).where(eq(shopOrders.id, s.id));
+  } else {
+    if (total >= s.kg) await orderEvent(db, s.orderId, "note", `${s.shopOrderNo}: all ${s.kg} kg logged; finish it with a photo of the packed job`, input.by);
+    await replan(db, today);
+  }
+  return { total, readyToFinish: total >= s.kg && !input.photoKey };
 }
 
 export async function moveShopOrder(db: Db, id: number, machineId: number, today = todayIso()) {

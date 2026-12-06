@@ -72,12 +72,12 @@ describe("production logs", () => {
     await expect(logProduction(db, { ...base(), kgDone: -1 }, "2026-12-05")).rejects.toThrow("Enter the kg done, 0 or more.");
   });
 
-  it("a first log moves a released job to running; reaching its kg finishes it", async () => {
+  it("a first log moves a released job to running; reaching its kg with a photo finishes it", async () => {
     await logProduction(db, base(), "2026-12-05");
     let so = await db.query.shopOrders.findFirst({ where: eq(shopOrders.id, soId) });
     expect(so!.status).toBe("running");
     const left = so!.kg - 100;
-    await logProduction(db, { ...base(), workDate: "2026-12-06", startedAt: "2026-12-06T06:00", endedAt: "2026-12-06T18:00", kgDone: left }, "2026-12-06");
+    await logProduction(db, { ...base(), workDate: "2026-12-06", startedAt: "2026-12-06T06:00", endedAt: "2026-12-06T18:00", kgDone: left, photoKey: "jobs/t/photo" }, "2026-12-06");
     so = await db.query.shopOrders.findFirst({ where: eq(shopOrders.id, soId) });
     expect(so!.status).toBe("done");
     expect(so!.kgOut).toBe(so!.kg);
