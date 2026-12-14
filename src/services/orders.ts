@@ -6,6 +6,7 @@ import {
   customers,
   followUps,
   lots,
+  machines,
   orderAllocations,
   orderEvents,
   orderLines,
@@ -13,6 +14,7 @@ import {
   packSizes,
   proformaInvoices,
   stockMovements,
+  users,
 } from "@/db/schema";
 import { allocateFifo } from "@/domain/fifo";
 import { round2, round3 } from "@/domain/money";
@@ -22,6 +24,7 @@ import { costBlendById } from "./blends";
 import { toFifoLot } from "./lots";
 import { closeOrderFollowUps, scheduleFollowUp } from "./follow-ups";
 import { getSetting, nextNumber } from "./settings";
+import { pickFromPallets, tryPutAwayLot } from "./warehouse";
 
 export const ORDER_FLOW = [
   "enquiry",
@@ -62,8 +65,51 @@ export function allowedNext(status: OrderStatus) {
   return MANUAL_NEXT[status] ?? [];
 }
 
-async function event(db: Db, orderId: number, kind: string, message: string, by: string) {
+export async function orderEvent(db: Db, orderId: number, kind: string, message: string, by: string) {
   await db.insert(orderEvents).values({ orderId, kind, message, by });
+  await db.update(orders).set({ lastActionAt: new Date() }).where(eq(orders.id, orderId));
+}
+
+/** The work centre a blend's product type is made in. */
+export const WORK_CENTRE_FOR: Record<string, string> = { bulk: "bulk_blending", teabag: "tea_bagging" };
+
+async function checkMachineFor(db: Db, machineId: number, blendId: number) {
+  const m = await db.query.machines.findFirst({ where: eq(machines.id, machineId) });
+  if (!m) throw new Error("Machine not found.");
+  const b = await db.query.blends.findFirst({ where: eq(blends.id, blendId) });
+  if (!b) throw new Error("Blend not found.");
+  if (WORK_CENTRE_FOR[b.productType] !== m.workCentre) throw new Error(`${m.name} can't make ${b.code}: wrong work centre.`);
+  return m;
+}
+
+export async function setDeliveryDate(db: Db, orderId: number, date: string, by: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Enter the required delivery date.");
+  const o = await db.query.orders.findFirst({ where: eq(orders.id, orderId) });
+  if (!o) throw new Error("Order not found.");
+  if (o.requiredDelivery === date) return;
+  await db.update(orders).set({ requiredDelivery: date }).where(eq(orders.id, orderId));
+  await orderEvent(db, orderId, "change", `Required delivery changed: ${o.requiredDelivery ?? "not set"} → ${date}`, by);
+}
+
+export async function setLineMachine(db: Db, lineId: number, machineId: number | null, by: string) {
+  const line = await db.query.orderLines.findFirst({ where: eq(orderLines.id, lineId) });
+  if (!line) throw new Error("Order line not found.");
+  if (line.machineId === machineId) return;
+  const next = machineId ? await checkMachineFor(db, machineId, line.blendId) : null;
+  const prev = line.machineId ? await db.query.machines.findFirst({ where: eq(machines.id, line.machineId) }) : null;
+  await db.update(orderLines).set({ machineId }).where(eq(orderLines.id, lineId));
+  await orderEvent(db, line.orderId, "change", `Line ${lineId} machine changed: ${prev?.name ?? "none"} → ${next?.name ?? "none"}`, by);
+}
+
+export async function setOwner(db: Db, orderId: number, userId: number | null, by: string) {
+  const o = await db.query.orders.findFirst({ where: eq(orders.id, orderId) });
+  if (!o) throw new Error("Order not found.");
+  if (o.ownerId === userId) return;
+  const name = async (id: number | null) => (id ? (await db.query.users.findFirst({ where: eq(users.id, id) }))?.name ?? `user ${id}` : "unassigned");
+  const next = await name(userId);
+  const prev = await name(o.ownerId);
+  await db.update(orders).set({ ownerId: userId }).where(eq(orders.id, orderId));
+  await orderEvent(db, orderId, "change", `Owner changed: ${prev} → ${next}`, by);
 }
 
 export async function createOrder(
@@ -76,11 +122,15 @@ export async function createOrder(
     shipBy?: string;
     coordinator?: string;
     notes?: string;
-    source?: "erp" | "agent";
+    source?: "erp" | "agent" | "portal";
     requestedItems?: (typeof orders.$inferInsert)["requestedItems"];
+    ownerId?: number | null;
+    requiredDelivery?: string;
     by: string;
   },
 ) {
+  // Staff key orders with the customer in front of them; enquiries from the agent or portal may not know yet.
+  if ((input.source ?? "erp") === "erp" && !input.requiredDelivery) throw new Error("Enter the required delivery date.");
   return db.transaction(async (tx) => {
     const customer = await tx.query.customers.findFirst({ where: eq(customers.id, input.customerId) });
     if (!customer) throw new Error("Customer not found.");
@@ -99,10 +149,12 @@ export async function createOrder(
         currency: customer.currency,
         source: input.source ?? "erp",
         requestedItems: input.requestedItems ?? null,
+        ownerId: input.ownerId ?? customer.ownerId ?? null,
+        requiredDelivery: input.requiredDelivery || null,
       })
       .returning();
     const t = tx as unknown as Db;
-    await event(t, o.id, "status", input.source === "agent" ? "Enquiry taken by the voice agent" : "Enquiry created", input.by);
+    await orderEvent(t, o.id, "status", input.source === "agent" ? "Enquiry taken by the voice agent" : "Enquiry created", input.by);
     await scheduleFollowUp(t, {
       customerId: o.customerId,
       orderId: o.id,
@@ -126,9 +178,10 @@ async function requireEditable(db: Db, orderId: number) {
 
 export async function addLine(
   db: Db,
-  input: { orderId: number; blendId: number; packSizeId: number; units?: number; kg?: number; pricePerKg: number; by: string },
+  input: { orderId: number; blendId: number; packSizeId: number; units?: number; kg?: number; pricePerKg: number; machineId?: number | null; by: string },
 ) {
   const order = await requireEditable(db, input.orderId);
+  if (input.machineId) await checkMachineFor(db, input.machineId, input.blendId);
   const blend = await db.query.blends.findFirst({ where: eq(blends.id, input.blendId) });
   if (!blend) throw new Error("Blend not found.");
   if (blend.status !== "approved") throw new Error(`Blend ${blend.code} is not approved by the taster yet.`);
@@ -150,9 +203,9 @@ export async function addLine(
   });
   const [line] = await db
     .insert(orderLines)
-    .values({ orderId: order.id, blendId: blend.id, packSizeId: pack.id, units, kg, pricePerKg: input.pricePerKg, costing })
+    .values({ orderId: order.id, blendId: blend.id, packSizeId: pack.id, units, kg, pricePerKg: input.pricePerKg, machineId: input.machineId ?? null, costing })
     .returning();
-  await event(db, order.id, "note", `Line added: ${units} x ${pack.code} of ${blend.code} (${kg} kg) at ${input.pricePerKg}/kg`, input.by);
+  await orderEvent(db, order.id, "note", `Line added: ${units} x ${pack.code} of ${blend.code} (${kg} kg) at ${input.pricePerKg}/kg`, input.by);
   return line;
 }
 
@@ -176,7 +229,7 @@ async function priceLine(
 export async function removeLine(db: Db, orderId: number, lineId: number, by: string) {
   await requireEditable(db, orderId);
   await db.delete(orderLines).where(and(eq(orderLines.id, lineId), eq(orderLines.orderId, orderId)));
-  await event(db, orderId, "note", `Line ${lineId} removed`, by);
+  await orderEvent(db, orderId, "note", `Line ${lineId} removed`, by);
 }
 
 export async function getOrder(db: Db, id: number) {
@@ -287,7 +340,7 @@ export async function issuePi(
       owner: "agent",
       by: input.by,
     });
-    await event(
+    await orderEvent(
       t,
       input.orderId,
       "pi",
@@ -349,9 +402,10 @@ export async function allocateOrder(db: Db, orderId: number, by: string) {
         .where(eq(lots.id, p.lotId));
       await tx.insert(stockMovements).values({ lotId: p.lotId, kind: "issue", kg: -p.kg, orderId, by, reason: d.order.orderNo });
     }
+    for (const lotId of new Set(planned.map((p) => p.lotId))) await pickFromPallets(tx, lotId, by, `Issued to ${d.order.orderNo}`);
     await tx.update(orders).set({ status: "allocated" }).where(eq(orders.id, orderId));
     const totalKg = round3(planned.reduce((s, p) => s + p.kg, 0));
-    await event(t, orderId, "allocation", `Allocated ${totalKg} kg from ${new Set(planned.map((p) => p.lotId)).size} lots (FIFO)`, by);
+    await orderEvent(t, orderId, "allocation", `Allocated ${totalKg} kg from ${new Set(planned.map((p) => p.lotId)).size} lots (FIFO)`, by);
     return planned;
   });
 }
@@ -369,9 +423,11 @@ export async function releaseAllocation(db: Db, orderId: number, by: string) {
       await tx.insert(stockMovements).values({ lotId: a.lotId, kind: "release", kg: a.kg, orderId, by, reason: d.order.orderNo });
       await tx.delete(orderAllocations).where(eq(orderAllocations.id, a.id));
     }
+    // Tea back from the order goes back on the racks; a full warehouse leaves it to put away.
+    for (const lotId of new Set(d.allocations.map(({ a }) => a.lotId))) await tryPutAwayLot(tx, lotId, by);
     await tx.update(orders).set({ status: "pi_issued" }).where(eq(orders.id, orderId));
   });
-  await event(db, orderId, "allocation", "Allocation released back to stock", by);
+  await orderEvent(db, orderId, "allocation", "Allocation released back to stock", by);
 }
 
 export async function setStatus(db: Db, orderId: number, next: OrderStatus, by: string) {
@@ -382,7 +438,7 @@ export async function setStatus(db: Db, orderId: number, next: OrderStatus, by: 
   }
   if (next === "cancelled" && o.status === "allocated") await releaseAllocation(db, orderId, by);
   await db.update(orders).set({ status: next }).where(eq(orders.id, orderId));
-  await event(db, orderId, "status", `Status: ${STATUS_LABELS[next]}`, by);
+  await orderEvent(db, orderId, "status", `Status: ${STATUS_LABELS[next]}`, by);
   if (next === "cancelled" || next === "closed") await closeOrderFollowUps(db, orderId, `Order ${next}`, by);
   if (next === "shipped") {
     await scheduleFollowUp(db, {
@@ -398,5 +454,5 @@ export async function setStatus(db: Db, orderId: number, next: OrderStatus, by: 
 
 export async function addNote(db: Db, orderId: number, message: string, by: string) {
   if (!message.trim()) throw new Error("Write a note first.");
-  await event(db, orderId, "note", message.trim(), by);
+  await orderEvent(db, orderId, "note", message.trim(), by);
 }

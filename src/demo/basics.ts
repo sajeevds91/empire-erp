@@ -2,18 +2,26 @@ import { count } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { customers, lots, packSizes, stockMovements, teaStandards } from "@/db/schema";
 import { landedCost, DEFAULT_LANDED_COST } from "@/domain/auction";
+import { addDays, daysBetween } from "@/domain/dates";
 import { DEFAULT_PACK_SIZES } from "@/domain/packs";
 import { newPortalToken } from "@/services/agent";
 import { decideBlend, saveBlend, submitBlend } from "@/services/blends";
 import { kenyaCompanyId } from "@/services/company";
 import { savePnl } from "@/services/pnl";
 
+export const GARDENS = ["Kericho Hills", "Nandi Ridge", "Kisii Highlands", "Meru Slopes", "Nyambene Estate", "Sotik Valley"];
+
+/** The day the fixed demo dates were written for; other days shift every date. */
+export const BASE_DAY = "2026-12-05";
+
 /**
- * Demo data so every screen has something on it. Lots, customers and prices
- * are made up for illustration. The P&L figures are the May 2026 numbers from
- * the operating reviews (see README), entered as the starting benchmark.
+ * The small demo set the service tests rely on: 5 standards, 10 lots over four
+ * sales, three blends and four customers. Names and prices are made up. The
+ * P&L figures are the May 2026 numbers from the operating reviews (see README),
+ * entered as the starting benchmark. Pass today to move every date with it.
  */
-export async function seedDemo(db: Db) {
+export async function seedBasics(db: Db, today = BASE_DAY) {
+  const shift = (d: string) => addDays(d, daysBetween(BASE_DAY, today));
   const [{ n }] = await db.select({ n: count() }).from(customers);
   if (n > 0) return { skipped: true };
   const companyId = await kenyaCompanyId(db);
@@ -45,7 +53,8 @@ export async function seedDemo(db: Db) {
     ["2026/45", "2026-11-10", "Broker B", "3420", "STD-FNGS", 3000, 2.1],
     ["2026/47", "2026-11-24", "Broker A", "1302", "STD-BP1", 2700, 2.75],
   ];
-  for (const [saleNo, saleDate, broker, brokerLot, std, kg, price] of lotRows) {
+  for (const [saleNo, fixedDate, broker, brokerLot, std, kg, price] of lotRows) {
+    const saleDate = shift(fixedDate);
     const { levyPerKg, costPerKg } = landedCost(price, DEFAULT_LANDED_COST);
     const [lot] = await db
       .insert(lots)
@@ -55,7 +64,7 @@ export async function seedDemo(db: Db) {
         saleDate,
         broker,
         brokerLot,
-        garden: "Demo garden",
+        garden: GARDENS[Number(brokerLot) % GARDENS.length],
         grade: stds.find((s) => s.code === std)!.grade,
         standardId: sid(std),
         packages: Math.round(kg / 60),
@@ -105,10 +114,10 @@ export async function seedDemo(db: Db) {
   });
 
   await db.insert(customers).values([
-    { code: "DEMO-PK", name: "Demo Importer Karachi", country: "Pakistan", currency: "USD", paymentTerms: "CAD", creditLimit: 250000, outstanding: 60000, phone: "+92 300 0000000", portalToken: newPortalToken() },
-    { code: "DEMO-EG", name: "Demo Packer Cairo", country: "Egypt", currency: "USD", paymentTerms: "LC 60", creditLimit: 150000, outstanding: 20000, overdue: 12000 },
-    { code: "DEMO-UK", name: "Demo Brand London", country: "United Kingdom", currency: "USD", paymentTerms: "CAD", creditLimit: 100000 },
-    { code: "DEMO-SD", name: "Demo Trader Khartoum", country: "Sudan", currency: "USD", paymentTerms: "Advance", creditHold: true },
+    { code: "DEMO-PK", name: "Indus Leaf Traders", country: "Pakistan", currency: "USD", paymentTerms: "CAD", creditLimit: 250000, outstanding: 60000, phone: "+92 300 0000000", portalToken: newPortalToken() },
+    { code: "DEMO-EG", name: "Nile Delta Packers", country: "Egypt", currency: "USD", paymentTerms: "LC 60", creditLimit: 150000, outstanding: 20000, overdue: 12000 },
+    { code: "DEMO-UK", name: "Thamesbrook Tea Co", country: "United Kingdom", currency: "USD", paymentTerms: "CAD", creditLimit: 100000 },
+    { code: "DEMO-SD", name: "Sahel Commodities", country: "Sudan", currency: "USD", paymentTerms: "Advance", creditHold: true },
   ]);
 
   // Kenya, May 2026, USD. Finance cost for the month = operating profit less net profit.

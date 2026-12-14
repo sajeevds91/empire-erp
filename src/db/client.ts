@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglite";
@@ -22,14 +23,30 @@ async function open(): Promise<Db> {
     const sql = postgres(url, { max: 5 });
     const db = drizzlePg(sql, { schema });
     await migratePg(db, { migrationsFolder: MIGRATIONS });
-    return db as unknown as Db;
+    return withDemo(db as unknown as Db);
   }
   // Serverless hosts (Vercel) only allow writing to /tmp, and /tmp is wiped
   // between instances: fine for a preview, never for real data.
   const dir = process.env.PGLITE_DIR ?? (process.env.VERCEL ? "/tmp/pglite" : path.join(process.cwd(), "data", "pglite"));
+  mkdirSync(dir, { recursive: true }); // PGlite only makes the last folder
   const client = new PGlite(dir);
   const db = drizzlePglite(client, { schema });
   await migratePglite(db, { migrationsFolder: MIGRATIONS });
+  return withDemo(db);
+}
+
+/**
+ * The demo company is added when SEED_DEMO=1, and always on a throwaway
+ * database (a Vercel preview without DATABASE_URL), so a preview link shows a
+ * working company instead of empty screens. It never runs twice.
+ */
+async function withDemo(db: Db): Promise<Db> {
+  if (process.env.SEED_DEMO === "1" || usingTemporaryDatabase()) {
+    const { seedDemo } = await import("@/demo/seed");
+    const { seedExtras } = await import("@/demo/extras");
+    await seedDemo(db);
+    await seedExtras(db);
+  }
   return db;
 }
 

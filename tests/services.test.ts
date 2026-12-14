@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { memoryDb, type Db } from "@/db/client";
 import { blends, customers, lots, orders, packSizes } from "@/db/schema";
-import { seedDemo } from "../scripts/seed-data";
+import { seedBasics } from "@/demo/basics";
 import { agentLogFollowUp, agentOrderStatus, agentPlaceOrder, findAgentCustomer } from "@/services/agent";
 import { importGeneralReport } from "@/services/auction-import";
 import { kenyaCompanyId } from "@/services/company";
@@ -16,7 +16,7 @@ let companyId: number;
 
 beforeAll(async () => {
   db = await memoryDb();
-  await seedDemo(db);
+  await seedBasics(db);
   companyId = await kenyaCompanyId(db);
 });
 
@@ -43,7 +43,7 @@ describe("auction import", () => {
 describe("order to PI to stock", () => {
   it("blocks a low-margin PI, lets a director override with a reason, then allocates FIFO", async () => {
     const c = await byCode("DEMO-PK");
-    const o = await createOrder(db, { companyId, customerId: c.id, incoterm: "FOB", by: "sales@x" });
+    const o = await createOrder(db, { companyId, customerId: c.id, incoterm: "FOB", requiredDelivery: "2027-03-01", by: "sales@x" });
     await expect(addLine(db, { orderId: o.id, blendId: (await blend("EK-BRIGHT")).id, packSizeId: (await pack("SACK-50")).id, units: 10, pricePerKg: 4, by: "s" })).rejects.toThrow(/not approved/);
     await expect(addLine(db, { orderId: o.id, blendId: (await blend("EK-STRONG")).id, packSizeId: (await pack("TB-100x2G")).id, units: 10, pricePerKg: 4, by: "s" })).rejects.toThrow(/is for teabag/);
     const line = await addLine(db, { orderId: o.id, blendId: (await blend("EK-STRONG")).id, packSizeId: (await pack("SACK-50")).id, kg: 1990, pricePerKg: 3.1, by: "s" });
@@ -76,7 +76,7 @@ describe("order to PI to stock", () => {
 
   it("refuses allocation when QC-passed stock is short and changes nothing", async () => {
     const c = await byCode("DEMO-UK");
-    const o = await createOrder(db, { companyId, customerId: c.id, incoterm: "FOB", by: "s" });
+    const o = await createOrder(db, { companyId, customerId: c.id, incoterm: "FOB", requiredDelivery: "2027-03-01", by: "s" });
     await addLine(db, { orderId: o.id, blendId: (await blend("EK-STRONG")).id, packSizeId: (await pack("SACK-50")).id, units: 400, pricePerKg: 9, by: "s" });
     await issuePi(db, { orderId: o.id, by: "s", canOverride: true, overrideReason: "Test override for credit limit" });
     const before = await db.select().from(lots);

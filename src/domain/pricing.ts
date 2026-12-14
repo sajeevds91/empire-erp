@@ -16,6 +16,8 @@ export interface CostSettings {
   freightPerKg: number;
   /** Kg in one container, for container estimates. */
   containerKg: number;
+  /** Production labour per kg assumed at pre-costing, compared with the muster after production. */
+  labourPerKg: number;
 }
 
 export const DEFAULT_COST_SETTINGS: CostSettings = {
@@ -24,6 +26,7 @@ export const DEFAULT_COST_SETTINGS: CostSettings = {
   minMarginPct: 8,
   freightPerKg: 0.1,
   containerKg: 24700,
+  labourPerKg: 0.03,
 };
 
 export type Incoterm = "EXW" | "FOB" | "CFR" | "CIF";

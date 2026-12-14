@@ -20,6 +20,9 @@ import {
   issuePi,
   releaseAllocation,
   removeLine,
+  setDeliveryDate,
+  setLineMachine,
+  setOwner,
   setStatus,
   type OrderStatus,
 } from "@/services/orders";
@@ -182,6 +185,7 @@ export async function newOrderAction(fd: FormData) {
       incoterm: (str(fd, "incoterm") || "FOB") as Incoterm,
       destination: optStr(fd, "destination"),
       shipBy: optStr(fd, "shipBy"),
+      requiredDelivery: optStr(fd, "requiredDelivery"),
       coordinator: optStr(fd, "coordinator"),
       notes: optStr(fd, "notes"),
       by: u.email,
@@ -201,9 +205,28 @@ export async function addLineAction(fd: FormData) {
       units: num(fd, "units"),
       kg: num(fd, "kg"),
       pricePerKg: num(fd, "price") ?? 0,
+      machineId: num(fd, "machineId") ?? null,
       by: u.email,
     });
   }, "Line added.");
+}
+
+export async function setDeliveryAction(fd: FormData) {
+  const u = await requireUser("editOrders");
+  const id = Number(str(fd, "orderId"));
+  await attempt(`/orders/${id}`, async () => setDeliveryDate(await getDb(), id, str(fd, "requiredDelivery"), u.email), "Delivery date saved.");
+}
+
+export async function setLineMachineAction(fd: FormData) {
+  const u = await requireUser("editOrders");
+  const id = Number(str(fd, "orderId"));
+  await attempt(`/orders/${id}`, async () => setLineMachine(await getDb(), Number(str(fd, "lineId")), num(fd, "machineId") ?? null, u.email), "Machine saved.");
+}
+
+export async function setOwnerAction(fd: FormData) {
+  const u = await requireUser("editOrders");
+  const id = Number(str(fd, "orderId"));
+  await attempt(`/orders/${id}`, async () => setOwner(await getDb(), id, num(fd, "ownerId") ?? null, u.email), "Owner saved.");
 }
 
 export async function removeLineAction(fd: FormData) {
@@ -239,7 +262,7 @@ export async function statusAction(fd: FormData) {
 }
 
 export async function noteAction(fd: FormData) {
-  const u = await requireUser();
+  const u = await requireUser("workOrders");
   const id = Number(str(fd, "orderId"));
   await attempt(`/orders/${id}`, async () => addNote(await getDb(), id, str(fd, "message"), u.email), "Note added.");
 }
@@ -247,7 +270,7 @@ export async function noteAction(fd: FormData) {
 /* ---------- follow-ups ---------- */
 
 export async function scheduleFollowUpAction(fd: FormData) {
-  const u = await requireUser();
+  const u = await requireUser("workOrders");
   const back = str(fd, "back") || "/follow-ups";
   await attempt(back, async () => {
     const reason = str(fd, "reason");
@@ -264,7 +287,7 @@ export async function scheduleFollowUpAction(fd: FormData) {
 }
 
 export async function completeFollowUpAction(fd: FormData) {
-  const u = await requireUser();
+  const u = await requireUser("workOrders");
   const back = str(fd, "back") || "/follow-ups";
   await attempt(back, async () => {
     const outcome = str(fd, "outcome");
@@ -314,6 +337,7 @@ export async function saveCostSettingsAction(fd: FormData) {
       minMarginPct: num(fd, "minMarginPct") ?? cost.minMarginPct,
       freightPerKg: num(fd, "freightPerKg") ?? cost.freightPerKg,
       containerKg: num(fd, "containerKg") ?? cost.containerKg,
+      labourPerKg: num(fd, "labourPerKg") ?? cost.labourPerKg,
     });
     await setSetting(db, "landedCost", {
       levyPct: num(fd, "levyPct") ?? lc.levyPct,
@@ -335,9 +359,13 @@ export async function savePackAction(fd: FormData) {
       productType: str(fd, "productType") === "teabag" ? "teabag" : "bulk",
       netKg: num(fd, "netKg") ?? 0,
       costPerUnit: num(fd, "costPerUnit") ?? 0,
+      cbmPerUnit: num(fd, "cbmPerUnit") ?? 0,
+      grossKg: num(fd, "grossKg") ?? null,
       active: fd.get("active") !== null,
     };
     if (!values.code || !values.name || values.netKg <= 0) throw new Error("A pack needs a code, a name and kg above 0.");
+    if (!(values.cbmPerUnit > 0)) throw new Error("Enter the pack's volume in m³, so container fill can be worked out.");
+    if (values.grossKg !== null && values.grossKg < values.netKg) throw new Error("Gross kg can't be less than net kg.");
     const id = num(fd, "id");
     if (id) await db.update(packSizes).set(values).where(eq(packSizes.id, id));
     else await db.insert(packSizes).values(values);

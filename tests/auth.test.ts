@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/password";
-import { can, signSession, verifySession } from "@/lib/session-token";
+import { can, cookieSecure, signSession, verifySession } from "@/lib/session-token";
 
 describe("passwords", () => {
   it("hashes and verifies", async () => {
@@ -26,5 +26,20 @@ describe("session tokens", () => {
     expect(can("sales", "overridePi")).toBe(false);
     expect(can("director", "overridePi")).toBe(true);
     expect(can("taster", "approveBlends")).toBe(true);
+  });
+});
+
+describe("sign-in cookie Secure flag", () => {
+  it("is Secure on https and on Vercel, not on plain http", () => {
+    expect(cookieSecure({ forwardedProto: "https" })).toBe(true);
+    expect(cookieSecure({ forwardedProto: "https,http" })).toBe(true);
+    expect(cookieSecure({ forwardedProto: "http" })).toBe(false);
+    expect(cookieSecure({ forwardedProto: null })).toBe(false);
+    expect(cookieSecure({ forwardedProto: "http", onVercel: true })).toBe(true);
+  });
+  it("follows COOKIE_SECURE when set", () => {
+    expect(cookieSecure({ forwardedProto: "http", override: "1" })).toBe(true);
+    expect(cookieSecure({ forwardedProto: "https", override: "0" })).toBe(false);
+    expect(cookieSecure({ forwardedProto: "https", override: "false", onVercel: true })).toBe(false);
   });
 });
