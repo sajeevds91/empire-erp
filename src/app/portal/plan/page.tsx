@@ -25,12 +25,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     .filter((p) => p.cbmPerUnit > 0);
   return (
     <PortalChrome preview={c.preview} company={c.customer.name} person={c.user.name} current="/portal/plan">
-      <div className="pt-head">
-        <div>
+      <div className="pt-ph">
+        <div className="grow">
           <h1>Plan a container</h1>
-          <p className="muted">
+          <div className="sub">
             Choose your teas and packs and watch the container fill. When it looks right, send it to us as an enquiry: our sales team prices it and sends you a pro forma invoice.
-          </p>
+          </div>
         </div>
       </div>
       <Flash sp={sp} />

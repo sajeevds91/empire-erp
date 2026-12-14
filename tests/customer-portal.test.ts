@@ -11,7 +11,7 @@ import { localFileStore } from "@/lib/files";
 import { stockRunDown } from "@/domain/stock-rundown";
 import { positionOnRoute, ROUTES } from "@/domain/routes";
 import { sampleTracking } from "@/integrations/tracking";
-import { placePortalEnquiry, portalOverview, portalRundown, portalShipments } from "@/services/customer-portal";
+import { placePortalEnquiry, portalAccountManager, portalOverview, portalRundown, portalShipments, portalUpdates } from "@/services/customer-portal";
 
 const TODAY = "2026-12-05";
 
@@ -91,6 +91,28 @@ describe("customer portal data", () => {
       .where(eq(orders.customerId, customerId));
     return new Set(rows.map((r) => r.no));
   }
+
+  it("lists recent updates newest first, only from the customer's own shipments and invoices", async () => {
+    const mine = await portalUpdates(db, a, TODAY, 50);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((u) => u.on <= TODAY)).toBe(true);
+    expect(mine.map((u) => u.on)).toEqual([...mine.map((u) => u.on)].sort().reverse());
+    const bInvoices = (await db.select().from(invoices).where(eq(invoices.customerId, b))).map((i) => i.invoiceNo);
+    const bShipments = [...(await shipmentNosOf(b))];
+    const aShipments = await shipmentNosOf(a);
+    for (const u of mine) {
+      expect(bInvoices.some((no) => u.title.includes(no))).toBe(false);
+      expect(bShipments.filter((no) => !aShipments.has(no)).some((no) => u.title.includes(no))).toBe(false);
+    }
+    expect(await portalUpdates(db, a, TODAY)).toHaveLength(Math.min(5, mine.length));
+  });
+
+  it("names the customer's salesperson as their account manager", async () => {
+    const c = await db.query.customers.findFirst({ where: eq(customers.id, a) });
+    const m = await portalAccountManager(db, a);
+    if (c?.ownerId) expect(m?.name).toBeTruthy();
+    else expect(m).toBeNull();
+  });
 
   it("customer A sees none of customer B's invoices, shipments or POs", async () => {
     const bInvoices = new Set((await db.select().from(invoices).where(eq(invoices.customerId, b))).map((i) => i.invoiceNo));

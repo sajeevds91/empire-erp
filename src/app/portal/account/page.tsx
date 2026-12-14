@@ -12,8 +12,12 @@ export default async function PortalAccount({ searchParams }: { searchParams: Pr
   const first = c.user.mustChangePassword;
   return (
     <PortalChrome preview={c.preview} company={c.customer.name} person={c.user.name} current="/portal/account">
-      <h1>{first ? "Choose your password" : "Your account"}</h1>
-      {first && <p className="muted">You signed in with a one-time password. Choose your own to open the portal.</p>}
+      <div className="pt-ph">
+        <div className="grow">
+          <h1>{first ? "Choose your password" : "Your account"}</h1>
+          <div className="sub">{first ? "You signed in with a one-time password. Choose your own to open the portal." : `${c.user.name}, ${c.customer.name}`}</div>
+        </div>
+      </div>
       <Flash sp={sp} />
       <div className="pt-grid">
         <section className="panel">

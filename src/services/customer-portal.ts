@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { blends, customerPos, customers, invoices, orderLines, orders, productionLogs, shipmentOrders, shipments, shopOrders, suppliers } from "@/db/schema";
+import { blends, customerPos, customers, invoices, orderLines, orders, productionLogs, shipmentOrders, shipments, shopOrders, suppliers, users } from "@/db/schema";
 import { CONTAINER_TYPES, type ContainerCode } from "@/domain/containers";
 import { addDays, monthOf } from "@/domain/dates";
 import { stockRunDown } from "@/domain/stock-rundown";
@@ -254,4 +254,43 @@ export async function portalOrderProgress(db: Db, customerId: number): Promise<P
       shipmentNo: ship?.no ?? null,
     };
   });
+}
+
+/** The salesperson who looks after the customer, for the portal's "your account manager" card. */
+export async function portalAccountManager(db: Db, customerId: number) {
+  const c = await db.query.customers.findFirst({ where: eq(customers.id, customerId) });
+  if (!c?.ownerId) return null;
+  const u = await db.query.users.findFirst({ where: eq(users.id, c.ownerId) });
+  return u && u.active ? { name: u.name, email: u.email } : null;
+}
+
+export interface PortalUpdate {
+  on: string;
+  title: string;
+  detail: string;
+  /** A date the detail refers to (arrival due, invoice due), for the page to format. */
+  due?: string;
+  href: string;
+}
+
+/**
+ * Recent things that happened to the customer's containers and invoices, newest
+ * first, from dates the ERP already holds: loaded, sailed, arrived, invoiced.
+ */
+export async function portalUpdates(db: Db, customerId: number, today: string, limit = 5): Promise<PortalUpdate[]> {
+  const out: PortalUpdate[] = [];
+  const ship = (no: string) => `/portal/shipments?ship=${encodeURIComponent(no)}`;
+  for (const { s } of await customerShipments(db, customerId)) {
+    const where = [s.vessel, s.containerNo].filter(Boolean).join(", ");
+    if (s.loadedOn && s.loadedOn <= today) out.push({ on: s.loadedOn, title: `${s.shipmentNo} loaded`, detail: `Packed into its container at Mombasa${s.containerNo ? `, ${s.containerNo}` : ""}.`, href: ship(s.shipmentNo) });
+    const sailed = s.shippedOn ?? (["shipped", "arrived"].includes(s.status) ? s.etd : null);
+    if (sailed && sailed <= today) out.push({ on: sailed, title: `${s.shipmentNo} sailed`, detail: `Left Mombasa${where ? ` on ${where}` : ""}.`, due: s.status === "shipped" ? (s.eta ?? undefined) : undefined, href: ship(s.shipmentNo) });
+    if (s.status === "arrived" && s.eta && s.eta <= today) out.push({ on: s.eta, title: `${s.shipmentNo} arrived`, detail: `Arrived at ${s.destination ?? "your port"}.`, href: ship(s.shipmentNo) });
+  }
+  const inv = await db.select().from(invoices).where(eq(invoices.customerId, customerId));
+  for (const i of inv) {
+    if (i.issuedOn > today) continue;
+    out.push({ on: i.issuedOn, title: `Invoice ${i.invoiceNo} issued`, detail: `${i.currency} ${i.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`, due: i.dueOn, href: "/portal/invoices" });
+  }
+  return out.sort((a, b) => b.on.localeCompare(a.on)).slice(0, limit);
 }
