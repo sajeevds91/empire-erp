@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session-token";
 import { pathAllowed, roleHome } from "@/lib/role-paths";
+import { loginSkipped } from "@/lib/skip-login";
 
 /**
  * Everything needs a signed-in staff user except the login page, the public
@@ -15,6 +16,8 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (PUBLIC.some((r) => r.test(pathname))) return NextResponse.next();
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+  // Sign-in switched off for local testing: pages treat the visitor as a director.
+  if (!session && loginSkipped()) return NextResponse.next();
   if (session) {
     if (pathAllowed(session.role, pathname)) return NextResponse.next();
     // A fenced role (accounts) goes back to its own home, whatever URL it typed.
